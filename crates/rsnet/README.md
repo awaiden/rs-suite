@@ -21,10 +21,10 @@ Interactive Linux network bandwidth and connection-per-process monitor written i
 ### Quick Install (Linux x86_64 / aarch64)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/crates/rsnet/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsnet
 ```
 
-Override the install directory with `RSNET_INSTALL_DIR=/usr/local/bin` or pin a release with `RSNET_VERSION=rsnet-v0.1.0`.
+This installs [`rsvm`](../rsvm/README.md) and then `rsnet`. Switch or pin versions with `rsvm`.
 
 ### Build from Source
 

@@ -18,55 +18,33 @@ A Cargo workspace monorepo for fast Rust CLI and TUI system utilities.
 
 ## Installation
 
-### With `rsvm` (versions side by side)
-
-`rsvm` installs, switches, pins and removes the other tools, and sets up their shell
-completions and man pages. Prebuilt `rsvm` binaries start with the `v0.2.0` release;
-before that, build it with `cargo install --git https://github.com/awaiden/rs-suite rsvm`.
-
-```sh
-rsvm                          # TUI
-rsvm install                  # .rsvmrc entries, else every available tool
-rsvm use rsdu@0.1.0 --local   # pin a version for this directory in ./.rsvmrc
-rsvm update                   # latest version of every installed tool
-rsvm list --remote
-```
-
-See [crates/rsvm/README.md](crates/rsvm/README.md) for all commands and where files go.
-
-### Quick Install (Prebuilt Binaries)
-
-Install all tools supported on your platform (`rsdu`, `rsfind`, `rsgrep`, `rstop`, `rsnet`, `rssock`, `rsfetch`, `rslog`, `rssvc` on Linux; `rsdu`, `rsfind`, `rsgrep` on macOS arm64; `rsvm` only when named) into `~/.local/bin`:
-
 ```sh
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh
 ```
 
-#### Installer Options & Examples
+The script installs [`rsvm`](crates/rsvm/README.md) into `~/.local/bin` (override with
+`INSTALL_DIR`), then runs `rsvm install`: every tool available for your platform (all nine on
+Linux; `rsdu`, `rsfind`, `rsgrep` on macOS arm64). Arguments are passed to `rsvm install`:
 
 ```sh
-# Install only specific tools
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsdu rstop
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsdu rstop@0.2.0
 
-# Install to a system-wide directory (uses sudo if needed)
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --dir /usr/local/bin
-
-# Pin a specific release tag
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --version v0.1.0
-
-# Preview actions without downloading or writing files
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --dry-run
-
-# Install rsvm, which manages versions of the other tools
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsvm
-
-# Build from source using cargo (installs into --dir)
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --from-source
+# replace binaries that rsvm did not install (for example from an older installer)
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --force
 ```
 
-Environment variables:
-- `INSTALL_DIR`: Target directory (default: `~/.local/bin`)
-- `RSDU_VERSION` / `RSFIND_VERSION` / `RSGREP_VERSION` / `RSTOP_VERSION` / `RSNET_VERSION` / `RSSOCK_VERSION` / `RSFETCH_VERSION` / `RSLOG_VERSION` / `RSSVC_VERSION` / `RSVM_VERSION`: Pin a specific release tag per tool
+### Managing Versions
+
+```sh
+rsvm                          # TUI
+rsvm use rsdu@0.1.0 --local   # pin a version for this directory in ./.rsvmrc
+rsvm update                   # latest version of every installed tool
+rsvm list --remote
+rsvm uninstall rsdu
+```
+
+`rsvm` also sets up shell completions and man pages. Run the install script again to update
+`rsvm` itself. See [crates/rsvm/README.md](crates/rsvm/README.md) for all commands.
 
 ### Supported Prebuilt Targets
 
@@ -107,8 +85,7 @@ cargo install --git https://github.com/awaiden/rs-suite rsvm
 `rsnet` works out of the box in `PROCFS-ONLY` fallback mode. To enable live `AF_PACKET` per-packet capture without `sudo`:
 
 ```sh
-sudo setcap cap_net_raw,cap_net_admin=eip ~/.local/bin/rsnet
-# installed with rsvm: set it on the real binary, again after each update
+# set it on the real binary, again after each update
 sudo setcap cap_net_raw,cap_net_admin=eip "$(rsvm which rsnet)"
 ```
 

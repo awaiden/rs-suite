@@ -7,12 +7,10 @@ export/import in ncdu's export format. See [References](#references).
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/crates/rsdu/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsdu
 ```
 
-This downloads the latest release binary into `~/.local/bin` (override with `INSTALL_DIR`,
-pin a version with `RSDU_VERSION=rsdu-v0.2.0`). Read the script first if you prefer:
-[install.sh](install.sh).
+This installs [`rsvm`](../rsvm/README.md) and then `rsdu`. Switch or pin versions with `rsvm`.
 
 From source (Rust 1.88+):
 
