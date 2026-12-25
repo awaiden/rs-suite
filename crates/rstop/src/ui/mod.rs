@@ -13,7 +13,7 @@ use crate::app::AppState;
 
 /// Renders the complete `rstop` TUI frame: header, process table, footer, and active overlays.
 pub fn render(frame: &mut Frame, app: &AppState) {
-    let theme = Theme::new(app.no_color);
+    let theme = app.config.theme(app.no_color);
     let area = frame.area();
     let header_height = header::desired_height(app, area.width, area.height);
 

@@ -1,73 +1,26 @@
-use std::io::{self, Stdout, Write};
-use std::panic;
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use clap::Parser;
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{self, Event};
-use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
+use rs_common::config::Config;
+use rs_common::term;
 
-use rssock::app::AppState;
+use rssock::app::{AppState, InputMode};
 use rssock::cli::CliArgs;
 use rssock::model::{SummaryStats, filter_and_sort};
 use rssock::output::{format_json_sockets, format_json_summary, format_summary, format_table};
 use rssock::procfs::{CollectOptions, collect_system_sockets};
 use rssock::ui;
 
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalGuard {
-    fn new() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        if let Err(err) = execute!(stdout, EnterAlternateScreen) {
-            let _ = disable_raw_mode();
-            return Err(err);
-        }
-        let backend = CrosstermBackend::new(stdout);
-        let terminal = match Terminal::new(backend) {
-            Ok(term) => term,
-            Err(err) => {
-                let _ = restore_terminal();
-                return Err(err);
-            }
-        };
-        Ok(Self { terminal })
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = restore_terminal();
-        let _ = self.terminal.show_cursor();
-    }
-}
-
-fn restore_terminal() -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, Show)?;
-    Ok(())
-}
-
-fn install_panic_hook() {
-    let default_hook = panic::take_hook();
-    panic::set_hook(Box::new(move |panic_info| {
-        let _ = restore_terminal();
-        default_hook(panic_info);
-    }));
-}
-
 fn run_tui_mode(args: &CliArgs) -> io::Result<()> {
-    install_panic_hook();
-    let mut guard = TerminalGuard::new()?;
+    let config = Config::load("rssock");
+    for warning in &config.warnings {
+        eprintln!("rssock: {warning}");
+    }
     let mut app = AppState::from_cli(args);
+    app.config = config;
+    let mut guard = term::enter()?;
 
     let collect_opts = CollectOptions {
         tcp: true,
@@ -82,7 +35,7 @@ fn run_tui_mode(args: &CliArgs) -> io::Result<()> {
     app.update_records(collect_system_sockets(collect_opts));
 
     while !app.should_quit {
-        guard.terminal.draw(|frame| {
+        guard.draw(|frame| {
             app.page_size = frame.area().height.saturating_sub(6).max(1) as usize;
             ui::render(frame, &app);
         })?;
@@ -90,9 +43,15 @@ fn run_tui_mode(args: &CliArgs) -> io::Result<()> {
         let timeout = next_tick.saturating_duration_since(Instant::now());
         if event::poll(timeout)?
             && let Event::Key(key) = event::read()?
-            && app.handle_key(key)
         {
-            break;
+            let key = if app.input_mode == InputMode::Filter {
+                app.config.translate_typing(key)
+            } else {
+                app.config.translate(key)
+            };
+            if app.handle_key(key) {
+                break;
+            }
         }
 
         let now = Instant::now();
@@ -104,7 +63,7 @@ fn run_tui_mode(args: &CliArgs) -> io::Result<()> {
         }
     }
 
-    Ok(())
+    guard.restore()
 }
 
 fn run_oneshot_mode(args: &CliArgs) -> io::Result<()> {
@@ -142,6 +101,7 @@ fn run_oneshot_mode(args: &CliArgs) -> io::Result<()> {
 
 fn main() {
     let args = CliArgs::parse();
+    args.generate.exit_if_requested::<CliArgs>();
 
     let result = if args.tui {
         run_tui_mode(&args)

@@ -13,6 +13,7 @@ use rsfind::walk::{WalkOpts, walk_collect, walk_stream};
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 

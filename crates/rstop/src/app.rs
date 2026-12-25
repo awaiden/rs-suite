@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use rs_common::config::Config;
+
 use crate::cli::{CliArgs, SortColumn};
 use crate::collectors::{ProcessInfo, SystemSnapshot};
 
@@ -128,6 +130,7 @@ pub struct AppState {
     pub status_message: Option<(String, Instant)>,
     pub delay_ms: u64,
     pub no_color: bool,
+    pub config: Config,
     pub should_quit: bool,
 }
 
@@ -149,6 +152,7 @@ impl Default for AppState {
             status_message: None,
             delay_ms: 1000,
             no_color: false,
+            config: Config::default(),
             should_quit: false,
         }
     }

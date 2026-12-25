@@ -1,5 +1,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use rs_common::config::Config;
+
 use crate::cli::CliArgs;
 use crate::model::{
     ListenMode, SocketFilter, SocketRecord, SocketState, SortColumn, filter_and_sort,
@@ -33,6 +35,7 @@ pub struct AppState {
     pub selected: usize,
     pub paused: bool,
     pub no_color: bool,
+    pub config: Config,
     pub should_quit: bool,
     pub page_size: usize,
 }
@@ -55,6 +58,7 @@ impl Default for AppState {
             selected: 0,
             paused: false,
             no_color: false,
+            config: Config::default(),
             should_quit: false,
             page_size: 20,
         }

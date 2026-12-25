@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use rs_common::config::Config;
+
 use crate::cli::{CliArgs, SortColumn, UnitFamily, ViewMode};
 use crate::model::{
     CaptureStatus, ConnectionTraffic, NetSnapshot, ProcessTraffic, RemoteTraffic, TrafficCounters,
@@ -35,6 +37,7 @@ pub struct AppState {
     pub unit_family: UnitFamily,
     pub no_resolve: bool,
     pub no_color: bool,
+    pub config: Config,
     pub should_quit: bool,
     pub status_message: Option<(String, Instant)>,
 }
@@ -55,6 +58,7 @@ impl Default for AppState {
             unit_family: UnitFamily::BinBytes,
             no_resolve: false,
             no_color: false,
+            config: Config::default(),
             should_quit: false,
             status_message: None,
         }

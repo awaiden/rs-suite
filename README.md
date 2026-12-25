@@ -13,13 +13,30 @@ A Cargo workspace monorepo for fast Rust CLI and TUI system utilities.
 - **[`rssock`](crates/rssock/README.md)** — Interactive Linux socket and connection explorer (`rssock` binary). See [crates/rssock/README.md](crates/rssock/README.md).
 - **[`rssvc`](crates/rssvc/README.md)** — Interactive systemd service manager and inspector (`rssvc` binary). See [crates/rssvc/README.md](crates/rssvc/README.md).
 - **[`rstop`](crates/rstop/README.md)** — Interactive system and process monitor (`rstop` binary). See [crates/rstop/README.md](crates/rstop/README.md).
-- **[`rs-common`](crates/rs-common/)** — Shared internal library for size/rate/duration formatting, TUI color palettes & style helpers, and `/proc` parsing utilities.
+- **[`rsvm`](crates/rsvm/README.md)** — Installer and version manager for the tools above (`rsvm` binary). See [crates/rsvm/README.md](crates/rsvm/README.md).
+- **[`rs-common`](crates/rs-common/)** — Shared internal library for size/rate/duration formatting, TUI color palettes, terminal setup, the config file, completion and man page generation, and `/proc` parsing utilities.
 
 ## Installation
 
+### With `rsvm` (versions side by side)
+
+`rsvm` installs, switches, pins and removes the other tools, and sets up their shell
+completions and man pages. Prebuilt `rsvm` binaries start with the `v0.2.0` release;
+before that, build it with `cargo install --git https://github.com/awaiden/rs-suite rsvm`.
+
+```sh
+rsvm                          # TUI
+rsvm install                  # .rsvmrc entries, else every available tool
+rsvm use rsdu@0.1.0 --local   # pin a version for this directory in ./.rsvmrc
+rsvm update                   # latest version of every installed tool
+rsvm list --remote
+```
+
+See [crates/rsvm/README.md](crates/rsvm/README.md) for all commands and where files go.
+
 ### Quick Install (Prebuilt Binaries)
 
-Install all tools supported on your platform (`rsdu`, `rsfind`, `rsgrep`, `rstop`, `rsnet`, `rssock`, `rsfetch`, `rslog`, `rssvc` on Linux; `rsdu`, `rsfind`, `rsgrep` on macOS arm64) into `~/.local/bin`:
+Install all tools supported on your platform (`rsdu`, `rsfind`, `rsgrep`, `rstop`, `rsnet`, `rssock`, `rsfetch`, `rslog`, `rssvc` on Linux; `rsdu`, `rsfind`, `rsgrep` on macOS arm64; `rsvm` only when named) into `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh
@@ -40,13 +57,16 @@ curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | 
 # Preview actions without downloading or writing files
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --dry-run
 
-# Build and install from source using cargo
+# Install rsvm, which manages versions of the other tools
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsvm
+
+# Build from source using cargo (installs into --dir)
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- --from-source
 ```
 
 Environment variables:
 - `INSTALL_DIR`: Target directory (default: `~/.local/bin`)
-- `RSDU_VERSION` / `RSFIND_VERSION` / `RSGREP_VERSION` / `RSTOP_VERSION` / `RSNET_VERSION` / `RSSOCK_VERSION` / `RSFETCH_VERSION` / `RSLOG_VERSION` / `RSSVC_VERSION`: Pin a specific release tag per tool
+- `RSDU_VERSION` / `RSFIND_VERSION` / `RSGREP_VERSION` / `RSTOP_VERSION` / `RSNET_VERSION` / `RSSOCK_VERSION` / `RSFETCH_VERSION` / `RSLOG_VERSION` / `RSSVC_VERSION` / `RSVM_VERSION`: Pin a specific release tag per tool
 
 ### Supported Prebuilt Targets
 
@@ -55,6 +75,7 @@ Environment variables:
 | `rsdu` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
 | `rsfind` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
 | `rsgrep` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
+| `rsvm` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
 | `rstop` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
 | `rsnet` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
 | `rssock` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
@@ -78,6 +99,7 @@ cargo install --git https://github.com/awaiden/rs-suite rsnet
 cargo install --git https://github.com/awaiden/rs-suite rssock
 cargo install --git https://github.com/awaiden/rs-suite rssvc
 cargo install --git https://github.com/awaiden/rs-suite rstop
+cargo install --git https://github.com/awaiden/rs-suite rsvm
 ```
 
 ### Post-Install: `rsnet` Live Packet Capture (Optional)
@@ -86,6 +108,36 @@ cargo install --git https://github.com/awaiden/rs-suite rstop
 
 ```sh
 sudo setcap cap_net_raw,cap_net_admin=eip ~/.local/bin/rsnet
+# installed with rsvm: set it on the real binary, again after each update
+sudo setcap cap_net_raw,cap_net_admin=eip "$(rsvm which rsnet)"
+```
+
+## Configuration
+
+The TUIs read `~/.config/rs-suite/config.toml` (or `$XDG_CONFIG_HOME/rs-suite/config.toml`,
+or the file named by `$RS_SUITE_CONFIG`):
+
+```toml
+[theme]
+accent = "magenta"
+selected_row = { fg = "#ffffff", bg = "blue", bold = true }
+
+[keys]              # pressing the left key acts as the right one
+"ctrl+n" = "down"
+
+[rsdu.keys]         # wins over [keys]
+"ctrl+n" = "pgdn"
+```
+
+Theme names are the fields of `Theme` in [`crates/rs-common/src/tui.rs`](crates/rs-common/src/tui.rs).
+`--no-color` wins over the theme. Ctrl-C cannot be remapped.
+
+## Shell Completions and Man Pages
+
+`rsvm` installs them with each tool. By hand, every binary can print its own:
+
+```sh
+rsdu --generate bash   # or zsh, fish, man
 ```
 
 ## Build & Test
@@ -106,7 +158,14 @@ cargo build --release -p rsnet
 cargo build --release -p rssock
 cargo build --release -p rssvc
 cargo build --release -p rstop
+cargo build --release -p rsvm
 ```
+
+## Releases
+
+All crates share one version, set in the root [`Cargo.toml`](Cargo.toml). A `vX.Y.Z` tag releases
+every tool and `<tool>-vX.Y.Z` releases one; the release workflow fails if the tag and the crate
+version differ. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

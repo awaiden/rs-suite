@@ -1,0 +1,22 @@
+[package]
+name = "rsvm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Installer and version manager for the rs-suite tools"
+license.workspace = true
+repository = "https://github.com/awaiden/rs-suite"
+readme = "README.md"
+keywords = ["installer", "version-manager", "rs-suite", "tui", "cli"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+rs-common.workspace = true
+semver = "1"
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

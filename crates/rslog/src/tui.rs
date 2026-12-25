@@ -1,21 +1,15 @@
-use std::io::{self, Stdout};
-use std::panic;
+use std::io;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
-use crossterm::cursor::Show;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
-use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
+use rs_common::config::Config;
 use rs_common::sanitize_control_chars;
+use rs_common::term;
 use rs_common::tui::Theme;
 
 use crate::model::{LogEntry, LogFilter, LogLevel};
@@ -246,59 +240,14 @@ impl AppState {
     }
 }
 
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalGuard {
-    fn new() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        if let Err(err) = execute!(stdout, EnterAlternateScreen) {
-            let _ = disable_raw_mode();
-            return Err(err);
-        }
-        let backend = CrosstermBackend::new(stdout);
-        let terminal = match Terminal::new(backend) {
-            Ok(term) => term,
-            Err(err) => {
-                let _ = restore_terminal();
-                return Err(err);
-            }
-        };
-        Ok(Self { terminal })
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = restore_terminal();
-        let _ = self.terminal.show_cursor();
-    }
-}
-
-fn restore_terminal() -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, Show)?;
-    Ok(())
-}
-
-fn install_panic_hook() {
-    let default_hook = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        let _ = restore_terminal();
-        default_hook(info);
-    }));
-}
-
 /// Runs the interactive TUI event loop until the user quits.
 pub fn run_tui(
     state: &mut AppState,
     mut tailers: Vec<FileTailer>,
     journal_stream: Option<JournalStream>,
+    config: &Config,
 ) -> io::Result<()> {
-    install_panic_hook();
-    let mut guard = TerminalGuard::new()?;
+    let mut terminal = term::enter()?;
     let mut list_state = ListState::default();
     let mut last_poll = Instant::now();
 
@@ -309,9 +258,7 @@ pub fn run_tui(
             list_state.select(None);
         }
 
-        guard
-            .terminal
-            .draw(|frame| draw_ui(frame, state, &mut list_state))?;
+        terminal.draw(|frame| draw_ui(frame, state, &mut list_state))?;
 
         if state.should_quit {
             break;
@@ -320,7 +267,10 @@ pub fn run_tui(
         if event::poll(Duration::from_millis(100))?
             && let Event::Key(key) = event::read()?
         {
-            state.handle_key(key);
+            state.handle_key(match state.input_mode {
+                InputMode::Normal => config.translate(key),
+                InputMode::RegexFilter => config.translate_typing(key),
+            });
         }
 
         if last_poll.elapsed() >= Duration::from_millis(150) {

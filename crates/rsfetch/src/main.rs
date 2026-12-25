@@ -7,6 +7,7 @@ use rsfetch::system::{ModuleId, collect_system_report};
 
 fn main() {
     let mut args = CliArgs::parse();
+    args.generate.exit_if_requested::<CliArgs>();
     let env_no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
     args.no_color = args.no_color || env_no_color;
 

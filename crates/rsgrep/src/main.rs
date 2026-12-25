@@ -10,6 +10,7 @@ use rsgrep::tui::{TuiOutcome, run_tui};
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 

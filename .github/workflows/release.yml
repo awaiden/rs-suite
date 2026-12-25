@@ -13,6 +13,7 @@ on:
       - "rsfetch-v*"
       - "rslog-v*"
       - "rssvc-v*"
+      - "rsvm-v*"
 
 permissions:
   contents: read
@@ -21,16 +22,70 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-rsdu:
-    name: Build rsdu (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rsdu-v') || startsWith(github.ref_name, 'v')
+  plan:
+    name: Check version and plan builds
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check tag version and compute build matrix
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          all="rsdu rsfind rsgrep rstop rsnet rssock rsfetch rslog rssvc rsvm"
+          tag="$GITHUB_REF_NAME"
+          case "$tag" in
+            v*)   tools="$all"; version="${tag#v}" ;;
+            *-v*) tools="${tag%%-v*}"; version="${tag#*-v}"
+                  [[ " $all " == *" $tools "* ]] || { echo "::error::unknown tool in tag $tag"; exit 1; } ;;
+            *)    echo "::error::unrecognised tag $tag"; exit 1 ;;
+          esac
+
+          metadata="$(cargo metadata --no-deps --format-version 1)"
+          status=0
+          for tool in $tools; do
+            have="$(jq -r --arg name "$tool" '.packages[] | select(.name == $name) | .version' <<<"$metadata")"
+            if [ "$have" != "$version" ]; then
+              echo "::error::tag $tag does not match the Cargo version of $tool (${have:-not found})"
+              status=1
+            fi
+          done
+          [ "$status" -eq 0 ] || exit 1
+
+          matrix="$(jq -cn --arg tools "$tools" '
+            def build($os; $target): {os: $os, target: $target, test: true, apt: "", linker: ""};
+            # Built and tested on a runner of each platform.
+            def native($x86): [
+              build("ubuntu-latest"; $x86),
+              build("ubuntu-24.04-arm"; "aarch64-unknown-linux-gnu"),
+              build("macos-latest"; "aarch64-apple-darwin")
+            ];
+            # Linux only: cross builds from x86_64, tests on the native target.
+            def cross: [
+              build("ubuntu-latest"; "x86_64-unknown-linux-gnu"),
+              build("ubuntu-latest"; "x86_64-unknown-linux-musl") + {test: false, apt: "musl-tools"},
+              build("ubuntu-latest"; "aarch64-unknown-linux-gnu")
+                + {test: false, apt: "gcc-aarch64-linux-gnu libc6-dev-arm64-cross", linker: "aarch64-linux-gnu-gcc"}
+            ];
+            {include: [
+              $tools | split(" ")[] as $tool
+              | (if $tool == "rsvm" then native("x86_64-unknown-linux-musl")
+                 elif $tool == "rsdu" or $tool == "rsfind" or $tool == "rsgrep" then native("x86_64-unknown-linux-gnu")
+                 else cross end)[]
+              | {tool: $tool} + .
+            ]}')"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.tool }} (${{ matrix.target }})
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -44,522 +99,50 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: rsdu-${{ matrix.target }}
+          key: ${{ matrix.tool }}-${{ matrix.target }}
+
+      - name: Install target system tools
+        if: matrix.apt != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ${{ matrix.apt }}
+
+      - name: Run tests
+        if: matrix.test
+        run: cargo test -p ${{ matrix.tool }} --locked
 
       - name: Build release binary
-        run: cargo build -p rsdu --release --locked --target ${{ matrix.target }}
+        env:
+          LINKER: ${{ matrix.linker }}
+        run: |
+          # Only set when cross compiling: an empty value would break native aarch64 builds.
+          if [ -n "$LINKER" ]; then export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$LINKER"; fi
+          cargo build -p ${{ matrix.tool }} --release --locked --target ${{ matrix.target }}
 
       - name: Package archive and checksum
         shell: bash
         run: |
           set -euo pipefail
-          name="rsdu-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="${{ matrix.tool }}-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rsdu" crates/rsdu/LICENSE crates/rsdu/README.md "$name/"
+          cp "target/${{ matrix.target }}/release/${{ matrix.tool }}" crates/${{ matrix.tool }}/LICENSE crates/${{ matrix.tool }}/README.md "$name/"
           tar czf "$name.tar.gz" "$name"
           (shasum -a 256 "$name.tar.gz" || sha256sum "$name.tar.gz") > "$name.tar.gz.sha256"
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rsdu-${{ matrix.target }}
+          name: ${{ matrix.tool }}-${{ matrix.target }}
           path: |
-            rsdu-*.tar.gz
-            rsdu-*.tar.gz.sha256
-
-  build-rstop:
-    name: Build rstop (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rstop-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rstop-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rstop --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rstop --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rstop-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rstop" crates/rstop/LICENSE crates/rstop/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rstop-${{ matrix.target }}
-          path: |
-            rstop-*.tar.gz
-            rstop-*.tar.gz.sha256
-
-  build-rsnet:
-    name: Build rsnet (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rsnet-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rsnet-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rsnet --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rsnet --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rsnet-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rsnet" crates/rsnet/LICENSE crates/rsnet/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rsnet-${{ matrix.target }}
-          path: |
-            rsnet-*.tar.gz
-            rsnet-*.tar.gz.sha256
-
-  build-rsfind:
-    name: Build rsfind (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rsfind-v') || startsWith(github.ref_name, 'v')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rsfind-${{ matrix.target }}
-
-      - name: Build release binary
-        run: cargo build -p rsfind --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rsfind-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rsfind" crates/rsfind/LICENSE crates/rsfind/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          (shasum -a 256 "$name.tar.gz" || sha256sum "$name.tar.gz") > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rsfind-${{ matrix.target }}
-          path: |
-            rsfind-*.tar.gz
-            rsfind-*.tar.gz.sha256
-
-  build-rssock:
-    name: Build rssock (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rssock-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rssock-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rssock --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rssock --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rssock-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rssock" crates/rssock/LICENSE crates/rssock/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rssock-${{ matrix.target }}
-          path: |
-            rssock-*.tar.gz
-            rssock-*.tar.gz.sha256
-
-  build-rsfetch:
-    name: Build rsfetch (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rsfetch-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rsfetch-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rsfetch --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rsfetch --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rsfetch-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rsfetch" crates/rsfetch/LICENSE crates/rsfetch/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rsfetch-${{ matrix.target }}
-          path: |
-            rsfetch-*.tar.gz
-            rsfetch-*.tar.gz.sha256
-
-  build-rsgrep:
-    name: Build rsgrep (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rsgrep-v') || startsWith(github.ref_name, 'v')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rsgrep-${{ matrix.target }}
-
-      - name: Build release binary
-        run: cargo build -p rsgrep --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rsgrep-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rsgrep" crates/rsgrep/LICENSE crates/rsgrep/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          (shasum -a 256 "$name.tar.gz" || sha256sum "$name.tar.gz") > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rsgrep-${{ matrix.target }}
-          path: |
-            rsgrep-*.tar.gz
-            rsgrep-*.tar.gz.sha256
-
-  build-rslog:
-    name: Build rslog (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rslog-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rslog-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rslog --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rslog --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rslog-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rslog" crates/rslog/LICENSE crates/rslog/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rslog-${{ matrix.target }}
-          path: |
-            rslog-*.tar.gz
-            rslog-*.tar.gz.sha256
-
-  build-rssvc:
-    name: Build rssvc (${{ matrix.target }})
-    if: startsWith(github.ref_name, 'rssvc-v') || startsWith(github.ref_name, 'v')
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            apt_pkg: ""
-            linker_env: ""
-          - target: x86_64-unknown-linux-musl
-            apt_pkg: musl-tools
-            linker_env: ""
-          - target: aarch64-unknown-linux-gnu
-            apt_pkg: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-            linker_env: aarch64-linux-gnu-gcc
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: rssvc-${{ matrix.target }}
-
-      - name: Install target system tools
-        if: matrix.apt_pkg != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ${{ matrix.apt_pkg }}
-
-      - name: Run tests (native target)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test -p rssvc --locked
-
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker_env }}
-        run: cargo build -p rssvc --release --locked --target ${{ matrix.target }}
-
-      - name: Package archive and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="rssvc-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "$name"
-          cp "target/${{ matrix.target }}/release/rssvc" crates/rssvc/LICENSE crates/rssvc/README.md "$name/"
-          tar czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rssvc-${{ matrix.target }}
-          path: |
-            rssvc-*.tar.gz
-            rssvc-*.tar.gz.sha256
+            ${{ matrix.tool }}-*.tar.gz
+            ${{ matrix.tool }}-*.tar.gz.sha256
 
   release:
     name: Publish GitHub Release
     permissions:
       contents: write
-    needs: [build-rsdu, build-rsfind, build-rsgrep, build-rstop, build-rsnet, build-rssock, build-rsfetch, build-rslog, build-rssvc]
-    if: |
-      always() &&
-      needs.build-rsdu.result != 'failure' &&
-      needs.build-rsfind.result != 'failure' &&
-      needs.build-rsgrep.result != 'failure' &&
-      needs.build-rstop.result != 'failure' &&
-      needs.build-rsnet.result != 'failure' &&
-      needs.build-rssock.result != 'failure' &&
-      needs.build-rsfetch.result != 'failure' &&
-      needs.build-rslog.result != 'failure' &&
-      needs.build-rssvc.result != 'failure' &&
-      (needs.build-rsdu.result == 'success' || needs.build-rsfind.result == 'success' || needs.build-rsgrep.result == 'success' || needs.build-rstop.result == 'success' || needs.build-rsnet.result == 'success' || needs.build-rssock.result == 'success' || needs.build-rsfetch.result == 'success' || needs.build-rslog.result == 'success' || needs.build-rssvc.result == 'success')
+    # The default success() condition blocks publishing if any build fails or is cancelled.
+    needs: [plan, build]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
