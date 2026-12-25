@@ -1,19 +1,15 @@
-use std::io::{self, Stdout};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
-use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph};
+use rs_common::config::Config;
 use rs_common::sanitize_control_chars;
+use rs_common::term;
 use rs_common::tui::Theme;
 
 use crate::cli::Args;
@@ -179,41 +175,23 @@ pub fn preview_scroll(target_line: usize, total_lines: usize, viewport_height: u
     target_idx.saturating_sub(half).min(max_start)
 }
 
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalGuard {
-    fn enter() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen)?;
-        let backend = CrosstermBackend::new(stdout);
-        let terminal = Terminal::new(backend)?;
-        Ok(Self { terminal })
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = disable_raw_mode();
-        let _ = execute!(self.terminal.backend_mut(), LeaveAlternateScreen);
-        let _ = self.terminal.show_cursor();
-    }
-}
-
 /// Runs the interactive split-pane TUI until the user selects a match or cancels.
 pub fn run_tui(args: &Args) -> io::Result<TuiOutcome> {
-    let mut guard = TerminalGuard::enter()?;
+    let config = Config::load("rsgrep");
+    for warning in &config.warnings {
+        eprintln!("rsgrep: {warning}");
+    }
+    let mut terminal = term::enter()?;
     let mut app = AppState::new(args);
+    app.theme = config.theme(args.no_color);
 
     loop {
-        guard.terminal.draw(|f| render(&app, f))?;
+        terminal.draw(|f| render(&app, f))?;
 
         if event::poll(Duration::from_millis(50))?
             && let Event::Key(key) = event::read()?
         {
-            match handle_key(&mut app, key) {
+            match handle_key(&mut app, config.translate_typing(key)) {
                 KeyAction::Continue => {}
                 KeyAction::Select => {
                     return Ok(app

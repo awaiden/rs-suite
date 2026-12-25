@@ -122,6 +122,9 @@ pub struct CliArgs {
         value_parser = clap::value_parser!(u64).range(100..=60_000)
     )]
     pub delay: u64,
+
+    #[command(flatten)]
+    pub generate: rs_common::generate::GenerateArgs,
 }
 
 impl CliArgs {

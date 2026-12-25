@@ -4,6 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use clap::Parser;
+use rs_common::config::Config;
 
 use rslog::cli::Args;
 use rslog::model::{LogEntry, LogFilter};
@@ -13,6 +14,7 @@ use rslog::tui::{AppState, run_tui};
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 
@@ -102,8 +104,10 @@ fn run_journal_mode(args: &Args, filter: LogFilter, cli_mode: bool) -> ExitCode 
         args.follow,
         args.no_color,
     );
+    let config = load_config();
+    state.theme = config.theme(args.no_color);
 
-    if let Err(err) = run_tui(&mut state, Vec::new(), stream) {
+    if let Err(err) = run_tui(&mut state, Vec::new(), stream, &config) {
         eprintln!("rslog: {err}");
         return ExitCode::from(2);
     }
@@ -151,12 +155,22 @@ fn run_file_mode(args: &Args, filter: LogFilter, cli_mode: bool) -> ExitCode {
         args.follow,
         args.no_color,
     );
+    let config = load_config();
+    state.theme = config.theme(args.no_color);
 
-    if let Err(err) = run_tui(&mut state, tailers, None) {
+    if let Err(err) = run_tui(&mut state, tailers, None, &config) {
         eprintln!("rslog: {err}");
         return ExitCode::from(2);
     }
     ExitCode::SUCCESS
+}
+
+fn load_config() -> Config {
+    let config = Config::load("rslog");
+    for warning in &config.warnings {
+        eprintln!("rslog: {warning}");
+    }
+    config
 }
 
 fn write_cli_batch(entries: &[LogEntry], out_opts: &OutputOpts) -> ExitCode {

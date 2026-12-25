@@ -1,20 +1,16 @@
 use std::fs;
 use std::io::{self, Stdout};
-use std::panic;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use clap::Parser;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{self, Event};
-use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
+use rs_common::config::Config;
+use rs_common::term;
 
-use rstop::app::{AppAction, AppState};
+use rstop::app::{AppAction, AppState, InputMode};
 use rstop::cli::CliArgs;
 use rstop::collectors::SystemCollector;
 use rstop::collectors::process::parse_proc_pid_stat;
@@ -22,51 +18,6 @@ use rstop::ui;
 
 const HISTORY_CAPACITY: usize = 120;
 const STATUS_TTL: Duration = Duration::from_secs(5);
-
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalGuard {
-    fn new() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        if let Err(err) = execute!(stdout, EnterAlternateScreen) {
-            let _ = disable_raw_mode();
-            return Err(err);
-        }
-        let backend = CrosstermBackend::new(stdout);
-        let terminal = match Terminal::new(backend) {
-            Ok(term) => term,
-            Err(err) => {
-                let _ = restore_terminal();
-                return Err(err);
-            }
-        };
-        Ok(Self { terminal })
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = restore_terminal();
-        let _ = self.terminal.show_cursor();
-    }
-}
-
-fn restore_terminal() -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, Show)?;
-    Ok(())
-}
-
-fn install_panic_hook() {
-    let default_hook = panic::take_hook();
-    panic::set_hook(Box::new(move |panic_info| {
-        let _ = restore_terminal();
-        default_hook(panic_info);
-    }));
-}
 
 fn send_signal(pid: i32, signal: i32) -> io::Result<()> {
     if pid <= 0 {
@@ -145,24 +96,33 @@ fn run_event_loop(
         }
         if event::poll(timeout)? {
             match event::read()? {
-                Event::Key(key) => match app.handle_key(key) {
-                    AppAction::Quit => break,
-                    AppAction::SendSignal { pid, signal, comm } => {
-                        match send_signal_verified(pid, signal, &comm) {
-                            Ok(()) => {
-                                app.set_status_message(format!(
-                                    "Sent signal {signal} to PID {pid}"
-                                ));
-                            }
-                            Err(err) => {
-                                app.set_status_message(format!(
-                                    "Failed to send signal {signal} to PID {pid}: {err}"
-                                ));
+                Event::Key(key) => {
+                    // Before handle_key, which drops ctrl/alt chords.
+                    // The signal modal reads raw keys: a rebind must never send a signal.
+                    let key = match app.input_mode {
+                        InputMode::SignalModal(_) => key,
+                        InputMode::Filter => app.config.translate_typing(key),
+                        _ => app.config.translate(key),
+                    };
+                    match app.handle_key(key) {
+                        AppAction::Quit => break,
+                        AppAction::SendSignal { pid, signal, comm } => {
+                            match send_signal_verified(pid, signal, &comm) {
+                                Ok(()) => {
+                                    app.set_status_message(format!(
+                                        "Sent signal {signal} to PID {pid}"
+                                    ));
+                                }
+                                Err(err) => {
+                                    app.set_status_message(format!(
+                                        "Failed to send signal {signal} to PID {pid}: {err}"
+                                    ));
+                                }
                             }
                         }
+                        AppAction::None => {}
                     }
-                    AppAction::None => {}
-                },
+                }
                 Event::Resize(_, _) => {
                     // Redraws on the next loop iteration with updated terminal dimensions.
                 }
@@ -182,12 +142,20 @@ fn run_event_loop(
 
 fn main() -> io::Result<()> {
     let args = CliArgs::parse();
+    args.generate.exit_if_requested::<CliArgs>();
+
     let mut app = AppState::from_cli(&args);
     let mut collector = SystemCollector::new(HISTORY_CAPACITY);
 
-    install_panic_hook();
-    let mut guard = TerminalGuard::new()?;
-    run_event_loop(&mut guard.terminal, &mut app, &mut collector)
+    let config = Config::load("rstop");
+    for warning in &config.warnings {
+        eprintln!("rstop: {warning}");
+    }
+    app.config = config;
+
+    let mut guard = term::enter()?;
+    let result = run_event_loop(&mut guard, &mut app, &mut collector);
+    result.and(guard.restore())
 }
 
 #[cfg(test)]

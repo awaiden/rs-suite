@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Install rs-suite binaries (rsdu, rsfind, rsgrep, rstop, rsnet, rssock, rsfetch, rslog, rssvc) from GitHub Releases or source.
+# Install rs-suite binaries (rsdu, rsfind, rsgrep, rstop, rsnet, rssock, rsfetch, rslog, rssvc, rsvm) from GitHub Releases or source.
 # Run with --help for full usage, flags, and environment variables.
 set -eu
 
@@ -29,8 +29,9 @@ TOOLS:
   rsfetch  Fast native Linux system information fetcher (Linux x86_64/aarch64)
   rslog    Interactive Linux log & journald viewer (Linux x86_64/aarch64)
   rssvc    Interactive systemd service manager & inspector (Linux x86_64/aarch64)
+  rsvm     Installer & version manager for these tools (Linux x86_64/aarch64, macOS arm64)
 
-  If no tools are specified, all tools supported on this OS are installed.
+  If no tools are specified, all tools supported on this OS except rsvm are installed.
 
 OPTIONS:
   -d, --dir <PATH>      Install directory (default: ~/.local/bin or \$INSTALL_DIR)
@@ -51,6 +52,7 @@ ENVIRONMENT:
   RSFETCH_VERSION       Pin release tag for rsfetch (overridden by --version)
   RSLOG_VERSION         Pin release tag for rslog (overridden by --version)
   RSSVC_VERSION         Pin release tag for rssvc (overridden by --version)
+  RSVM_VERSION          Pin release tag for rsvm (overridden by --version)
 
 EXAMPLES:
   # Install all supported tools to ~/.local/bin
@@ -149,6 +151,20 @@ done
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
+# A tool-specific tag (rsdu-v0.2.0) only has assets for that tool.
+case "$EXPLICIT_TAG" in
+  *-v[0-9]*)
+    tag_tool="${EXPLICIT_TAG%%-v[0-9]*}"
+    [ -n "$TOOLS" ] || TOOLS="$tag_tool"
+    for tool in $TOOLS; do
+      if [ "$tool" != "$tag_tool" ]; then
+        err "tag '$EXPLICIT_TAG' only provides $tag_tool, not $tool"
+        exit 1
+      fi
+    done
+    ;;
+esac
+
 if [ -z "$TOOLS" ]; then
   if [ "$OS" = "Linux" ]; then
     TOOLS="rsdu rsfind rsgrep rstop rsnet rssock rsfetch rslog rssvc"
@@ -160,9 +176,9 @@ fi
 # Validate tool names upfront.
 for tool in $TOOLS; do
   case "$tool" in
-    rsdu|rsfind|rsgrep|rstop|rsnet|rssock|rsfetch|rslog|rssvc) ;;
+    rsdu|rsfind|rsgrep|rstop|rsnet|rssock|rsfetch|rslog|rssvc|rsvm) ;;
     *)
-      err "unknown tool '$tool' (expected: rsdu, rsfind, rsgrep, rstop, rsnet, rssock, rsfetch, rslog, or rssvc)"
+      err "unknown tool '$tool' (expected: rsdu, rsfind, rsgrep, rstop, rsnet, rssock, rsfetch, rslog, rssvc, or rsvm)"
       exit 1
       ;;
   esac
@@ -171,9 +187,11 @@ done
 resolve_target() {
   tool="$1"
   case "$tool" in
-    rsdu|rsfind|rsgrep)
+    rsdu|rsfind|rsgrep|rsvm)
       case "$OS-$ARCH" in
-        Linux-x86_64|Linux-amd64)   echo "x86_64-unknown-linux-gnu" ;;
+        Linux-x86_64|Linux-amd64)
+          if [ "$tool" = rsvm ]; then echo "x86_64-unknown-linux-musl"; else echo "x86_64-unknown-linux-gnu"; fi
+          ;;
         Linux-aarch64|Linux-arm64)  echo "aarch64-unknown-linux-gnu" ;;
         Darwin-arm64)               echo "aarch64-apple-darwin" ;;
         *) echo "unsupported" ;;
@@ -208,6 +226,7 @@ pinned_tag_for() {
     rsfetch) echo "${RSFETCH_VERSION:-}" ;;
     rslog)   echo "${RSLOG_VERSION:-}" ;;
     rssvc)   echo "${RSSVC_VERSION:-}" ;;
+    rsvm)    echo "${RSVM_VERSION:-}" ;;
   esac
 }
 
@@ -233,19 +252,28 @@ install_bin() {
   fi
 }
 
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if [ "$FROM_SOURCE" -eq 1 ]; then
   need_cmd cargo
+  need_cmd install
   for tool in $TOOLS; do
     target="$(resolve_target "$tool")"
     if [ "$target" = "unsupported" ]; then
       log "Skipping $tool (not supported on $OS $ARCH)"
       continue
     fi
+    tag="$(pinned_tag_for "$tool")"
     if [ "$DRY_RUN" -eq 1 ]; then
-      log "[dry-run] cargo install --git https://github.com/$REPO $tool"
+      log "[dry-run] cargo install --git https://github.com/$REPO ${tag:+--tag $tag }$tool -> $DIR/$tool"
     else
       log "Building $tool from source..."
-      cargo install --git "https://github.com/$REPO" "$tool" --locked
+      cargo install --git "https://github.com/$REPO" ${tag:+--tag "$tag"} "$tool" --locked --root "$TMP_DIR/root"
+      install_bin "$TMP_DIR/root/bin/$tool" "$DIR/$tool"
+      log "Installed $tool -> $DIR/$tool"
     fi
   done
   exit 0
@@ -261,8 +289,6 @@ if [ "$VERIFY_CHECKSUM" -eq 1 ]; then
 fi
 
 RELEASES_JSON=""
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
 INSTALLED=""
 for tool in $TOOLS; do
@@ -277,12 +303,20 @@ for tool in $TOOLS; do
     if [ -z "$RELEASES_JSON" ]; then
       RELEASES_JSON="$(fetch "https://api.github.com/repos/$REPO/releases?per_page=100")"
     fi
-    tag="$(
+    tags="$(
       printf '%s\n' "$RELEASES_JSON" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' \
-        | grep -E "^(${tool}-v|v[0-9])" \
-        | head -n 1 || true
+        | grep -E "^(${tool}-v|v[0-9])" || true
     )"
+    tag=""
+    for candidate in $tags; do
+      case "$RELEASES_JSON" in
+        *"$tool-$candidate-$target.tar.gz"*)
+          tag="$candidate"
+          break
+          ;;
+      esac
+    done
     if [ -z "$tag" ]; then
       err "failed to determine latest release tag for $tool (try --from-source or --version)"
       exit 1

@@ -1,24 +1,18 @@
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crossterm::cursor::{Hide, Show};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph, Wrap};
+use rs_common::config::Config;
 use rs_common::fmt::format_bytes;
 use rs_common::sanitize_control_chars;
 use rs_common::tui::{Theme, spinner_char};
@@ -100,6 +94,8 @@ pub struct TuiConfig {
     pub no_color: bool,
     pub preview_cmd: Option<String>,
     pub preview_window: PreviewWindow,
+    /// User theme and key bindings.
+    pub settings: Config,
 }
 
 impl TuiConfig {
@@ -126,6 +122,7 @@ impl TuiConfig {
             no_color,
             preview_cmd: args.preview.clone(),
             preview_window: PreviewWindow::parse(args.preview_window.as_deref()),
+            settings: Config::load("rsfind"),
         }
     }
 }
@@ -496,96 +493,13 @@ pub fn spawn_stdin_reader() -> Receiver<FoundEntry> {
     rx
 }
 
-/// Writer targeting `/dev/tty` when stdout is redirected, or `stdout` when it is a TTY.
-enum TtyWriter {
-    Stdout(io::Stdout),
-    File(File),
-    Stderr(io::Stderr),
-}
-
-impl TtyWriter {
-    fn open() -> Self {
-        if io::stdout().is_terminal() {
-            return Self::Stdout(io::stdout());
-        }
-        if let Ok(file) = OpenOptions::new().read(true).write(true).open("/dev/tty") {
-            return Self::File(file);
-        }
-        Self::Stderr(io::stderr())
-    }
-}
-
-impl Write for TtyWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match self {
-            Self::Stdout(s) => s.write(buf),
-            Self::File(f) => f.write(buf),
-            Self::Stderr(s) => s.write(buf),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Self::Stdout(s) => s.flush(),
-            Self::File(f) => f.flush(),
-            Self::Stderr(s) => s.flush(),
-        }
-    }
-}
-
-fn restore_terminal_state() {
-    let _ = disable_raw_mode();
-    let mut writer = TtyWriter::open();
-    let _ = execute!(writer, LeaveAlternateScreen, Show);
-    let _ = writer.flush();
-}
-
-/// RAII guard that enters raw mode + alternate screen and restores them on drop.
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<TtyWriter>>,
-}
-
-impl TerminalGuard {
-    fn new() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut writer = TtyWriter::open();
-        if let Err(err) = execute!(writer, EnterAlternateScreen, Hide) {
-            let _ = disable_raw_mode();
-            return Err(err);
-        }
-
-        let backend = CrosstermBackend::new(writer);
-        match Terminal::new(backend) {
-            Ok(terminal) => Ok(Self { terminal }),
-            Err(err) => {
-                restore_terminal_state();
-                Err(err)
-            }
-        }
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = disable_raw_mode();
-        let _ = execute!(self.terminal.backend_mut(), LeaveAlternateScreen, Show);
-        let _ = self.terminal.show_cursor();
-    }
-}
-
-fn install_panic_hook() {
-    let prev = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        restore_terminal_state();
-        prev(info);
-    }));
-}
-
 /// Run the interactive fuzzy-finder TUI, reading candidates from `rx`.
 pub fn run_tui(rx: Receiver<FoundEntry>, config: TuiConfig) -> io::Result<TuiOutcome> {
-    install_panic_hook();
-    let mut guard = TerminalGuard::new()?;
-    let theme = Theme::new(config.no_color);
+    for warning in &config.settings.warnings {
+        eprintln!("rsfind: {warning}");
+    }
+    let mut guard = rs_common::term::enter_tty()?;
+    let theme = config.settings.theme(config.no_color);
     let mut state = TuiState::new(config.query.clone(), config.case_mode, config.multi);
     let mut preview_visible = config.preview_window.visible;
     let mut preview_cache: Option<(PathBuf, Vec<String>)> = None;
@@ -615,7 +529,7 @@ pub fn run_tui(rx: Receiver<FoundEntry>, config: TuiConfig) -> io::Result<TuiOut
             .map(|(_, lines)| lines.as_slice())
             .unwrap_or(&[]);
 
-        guard.terminal.draw(|frame| {
+        guard.draw(|frame| {
             render_ui(
                 frame,
                 &mut state,
@@ -636,6 +550,7 @@ pub fn run_tui(rx: Receiver<FoundEntry>, config: TuiConfig) -> io::Result<TuiOut
         if event::poll(poll_timeout)? {
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    let key = config.settings.translate_typing(key);
                     if let Some(outcome) = handle_key_event(key, &mut state, &mut preview_visible) {
                         return Ok(outcome);
                     }

@@ -1,11 +1,12 @@
 use crate::scan::Progress;
 use crate::tree::{Item, SortBy};
 use ratatui::Frame;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
+use rs_common::config::Config;
 use rs_common::fmt::{self, Fmt};
 use rs_common::tui::{Theme, spinner_char};
 use std::io;
@@ -24,6 +25,7 @@ pub struct Cfg {
     pub no_delete: bool,
     /// Set when scanned from the live filesystem (not imported): enables `r` and live stat in `i`.
     pub scan_opts: Option<crate::scan::Opts>,
+    pub config: Config,
 }
 
 pub enum Source {
@@ -112,8 +114,8 @@ pub fn run(src: Source, cfg: Cfg) -> io::Result<()> {
             })
         }
     }
-    let mut term = ratatui::init();
-    let res = (|| loop {
+    let mut term = rs_common::term::enter()?;
+    (|| loop {
         app.tick();
         // scanning and deleting animate (spinner, counters); otherwise draw only after a change
         if app.dirty || app.scanning.is_some() || app.deleting.is_some() {
@@ -138,12 +140,10 @@ pub fn run(src: Source, cfg: Cfg) -> io::Result<()> {
         if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
             return Ok(());
         }
-        if app.key(k.code) {
+        if app.press(k) {
             return Ok(());
         }
-    })();
-    ratatui::restore();
-    res
+    })()
 }
 
 impl App {
@@ -154,7 +154,7 @@ impl App {
     }
 
     fn new(cfg: Cfg) -> Self {
-        let theme = Theme::new(cfg.no_color);
+        let theme = cfg.config.theme(cfg.no_color);
         Self {
             root: Item::default(),
             path: vec![],
@@ -288,6 +288,17 @@ impl App {
             });
             self.dirty = true;
         }
+    }
+
+    /// A terminal key press with the user's bindings applied. Returns true to quit.
+    fn press(&mut self, k: KeyEvent) -> bool {
+        // The delete prompt promises "any other key: cancel", so no binding may stand in for `y`.
+        let k = if self.confirm {
+            k
+        } else {
+            self.cfg.config.translate(k)
+        };
+        self.key(k.code)
     }
 
     /// Returns true to quit.
@@ -473,8 +484,7 @@ impl App {
                 64,
                 lines.len() as u16 + 2,
                 " Scanning ",
-                self.theme
-                    .style_or_default(Style::default().fg(Color::Cyan)),
+                self.theme.style_or_default(self.theme.accent),
                 lines,
             );
             return;
@@ -537,23 +547,11 @@ impl App {
                     (&UNI_FULL[..filled * 3], &UNI_EMPTY[..(10 - filled) * 3])
                 };
                 let mut spans = Vec::with_capacity(9);
-                spans.push(Span::styled(
-                    format!("{} ", c.flag()),
-                    self.theme
-                        .style_or_default(Style::default().fg(Color::DarkGray)),
-                ));
+                spans.push(Span::styled(format!("{} ", c.flag()), self.theme.muted));
                 spans.push(Span::raw(format!("{:>10} ", self.cfg.fmt.size(m))));
                 spans.push(Span::raw("["));
-                spans.push(Span::styled(
-                    on,
-                    self.theme
-                        .style_or_default(Style::default().fg(Color::Green)),
-                ));
-                spans.push(Span::styled(
-                    off,
-                    self.theme
-                        .style_or_default(Style::default().fg(Color::DarkGray)),
-                ));
+                spans.push(Span::styled(on, self.theme.usage_low));
+                spans.push(Span::styled(off, self.theme.muted));
                 spans.push(Span::raw("] "));
                 if self.cfg.show_count {
                     spans.push(Span::raw(format!("{:>6} ", fmt::count(c.display_count()))));
@@ -576,10 +574,7 @@ impl App {
         let hl = if self.cfg.no_color {
             Style::default().add_modifier(Modifier::REVERSED)
         } else {
-            Style::default()
-                .fg(Color::White)
-                .bg(Color::Blue)
-                .add_modifier(Modifier::BOLD)
+            bar
         };
         let mut view_state = ListState::default();
         if total > 0 {
@@ -596,14 +591,11 @@ impl App {
         let [l1, l2] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(foot);
         f.render_widget(Paragraph::new(totals).style(bar), l1);
         let line = match &self.status {
-            Some((t, true)) => Line::from(format!(" {t}"))
-                .style(self.theme.style_or_default(
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                )),
-            Some((t, false)) => Line::from(format!(" {t}")).style(
+            Some((t, true)) => Line::from(format!(" {t}")).style(
                 self.theme
-                    .style_or_default(Style::default().fg(Color::Green)),
+                    .style_or_default(self.theme.usage_high.add_modifier(Modifier::BOLD)),
             ),
+            Some((t, false)) => Line::from(format!(" {t}")).style(self.theme.usage_low),
             None => Line::from(" ?: help   q: quit"),
         };
         f.render_widget(Paragraph::new(line), l2);
@@ -629,7 +621,7 @@ impl App {
                     56,
                     5,
                     " Delete ",
-                    self.theme.style_or_default(Style::default().fg(Color::Red)),
+                    self.theme.style_or_default(self.theme.usage_high),
                     lines,
                 );
             }
@@ -645,15 +637,7 @@ impl App {
                 Line::from(""),
                 Line::from(format!("Elapsed: {}s", d.started.elapsed().as_secs())),
             ];
-            popup(
-                f,
-                56,
-                5,
-                " Deleting ",
-                self.theme
-                    .style_or_default(Style::default().fg(Color::Yellow)),
-                lines,
-            );
+            popup(f, 56, 5, " Deleting ", self.theme.usage_mid, lines);
         }
         if let Some(v) = &self.info {
             let mut lines: Vec<Line> = v.iter().map(|s| Line::from(s.as_str())).collect();
@@ -664,8 +648,7 @@ impl App {
                 72,
                 lines.len() as u16 + 2,
                 " Info ",
-                self.theme
-                    .style_or_default(Style::default().fg(Color::Cyan)),
+                self.theme.style_or_default(self.theme.accent),
                 lines,
             );
         }
@@ -692,8 +675,7 @@ impl App {
                 56,
                 lines.len() as u16 + 2,
                 " Help ",
-                self.theme
-                    .style_or_default(Style::default().fg(Color::Cyan)),
+                self.theme.style_or_default(self.theme.accent),
                 lines,
             );
         }
@@ -745,6 +727,7 @@ mod tests {
             no_unicode: true,
             no_delete: false,
             scan_opts: None,
+            config: Config::default(),
         });
         app.set_root(root);
         for (name, want) in [("f.txt", "file (hardlink)"), ("sub", "directory")] {
@@ -774,7 +757,26 @@ mod tests {
             no_unicode: true,
             no_delete,
             scan_opts: None,
+            config: Config::default(),
         }
+    }
+
+    #[test]
+    fn rebound_keys_work_but_never_confirm_a_delete() {
+        let mut root = Item::new_dir("/nonexistent_rsdu_test_dir", ' ');
+        root.children_mut()
+            .push(Item::new_file("a.txt", ' ', 10, 4096, 0, 0));
+        root.update_stats();
+        let mut cfg = test_cfg(false);
+        cfg.config = Config::parse("rsdu", "[keys]\nx = \"d\"\nn = \"y\"\n");
+        let mut app = App::new(cfg);
+        app.set_root(root);
+        let key = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        app.press(key('x'));
+        assert!(app.confirm);
+        app.press(key('n'));
+        assert!(!app.confirm);
+        assert!(app.deleting.is_none());
     }
 
     #[test]

@@ -13,7 +13,7 @@ use crate::model::{
 
 /// Renders the complete `rssock` TUI frame: header, socket table, footer, and active overlays.
 pub fn render(frame: &mut Frame, app: &AppState) {
-    let theme = Theme::new(app.no_color);
+    let theme = app.config.theme(app.no_color);
     let area = frame.area();
     if area.width == 0 || area.height == 0 {
         return;

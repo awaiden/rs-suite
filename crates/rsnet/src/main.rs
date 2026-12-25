@@ -1,5 +1,4 @@
-use std::io::{self, BufWriter, Stdout, Write};
-use std::panic;
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,16 +7,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use clap::Parser;
-use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{self, Event};
-use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
+use rs_common::config::Config;
+use rs_common::term;
 
-use rsnet::app::AppState;
+use rsnet::app::{AppState, InputMode};
 use rsnet::cli::CliArgs;
 use rsnet::engine::BandwidthEngine;
 use rsnet::model::CaptureStatus;
@@ -28,51 +22,6 @@ use rsnet::ui;
 const CAPTURE_BATCH_SIZE: usize = 256;
 const CAPTURE_CHANNEL_CAPACITY: usize = 64;
 const STATUS_TTL: Duration = Duration::from_secs(5);
-
-struct TerminalGuard {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalGuard {
-    fn new() -> io::Result<Self> {
-        enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        if let Err(err) = execute!(stdout, EnterAlternateScreen) {
-            let _ = disable_raw_mode();
-            return Err(err);
-        }
-        let backend = CrosstermBackend::new(stdout);
-        let terminal = match Terminal::new(backend) {
-            Ok(term) => term,
-            Err(err) => {
-                let _ = restore_terminal();
-                return Err(err);
-            }
-        };
-        Ok(Self { terminal })
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        let _ = restore_terminal();
-        let _ = self.terminal.show_cursor();
-    }
-}
-
-fn restore_terminal() -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, Show)?;
-    Ok(())
-}
-
-fn install_panic_hook() {
-    let default_hook = panic::take_hook();
-    panic::set_hook(Box::new(move |panic_info| {
-        let _ = restore_terminal();
-        default_hook(panic_info);
-    }));
-}
 
 struct CaptureHandle {
     rx: Receiver<Vec<ParsedPacket>>,
@@ -201,9 +150,13 @@ fn run_tui_mode(
     engine: &mut BandwidthEngine,
     capture: Option<&CaptureHandle>,
 ) -> io::Result<()> {
-    install_panic_hook();
-    let mut guard = TerminalGuard::new()?;
+    let config = Config::load("rsnet");
+    for warning in &config.warnings {
+        eprintln!("rsnet: {warning}");
+    }
     let mut app = AppState::from_cli(args);
+    app.config = config;
+    let mut guard = term::enter()?;
 
     let tick_rate = Duration::from_millis(args.delay);
     let mut next_tick = Instant::now() + tick_rate;
@@ -219,7 +172,7 @@ fn run_tui_mode(
     while !app.should_quit {
         app.clear_expired_status(STATUS_TTL);
 
-        guard.terminal.draw(|frame| {
+        guard.draw(|frame| {
             let area = frame.area();
             let viewport_rows = area.height.saturating_sub(6) as usize;
             app.adjust_scroll(viewport_rows.max(1));
@@ -234,9 +187,16 @@ fn run_tui_mode(
 
         if event::poll(timeout)?
             && let Event::Key(key) = event::read()?
-            && app.handle_key_event(key)
         {
-            break;
+            // Before handle_key_event, which drops ctrl/alt chords.
+            let key = if app.input_mode == InputMode::Filter {
+                app.config.translate_typing(key)
+            } else {
+                app.config.translate(key)
+            };
+            if app.handle_key_event(key) {
+                break;
+            }
         }
 
         let now = Instant::now();
@@ -249,11 +209,12 @@ fn run_tui_mode(
         }
     }
 
-    Ok(())
+    guard.restore()
 }
 
 fn main() {
     let args = CliArgs::parse();
+    args.generate.exit_if_requested::<CliArgs>();
 
     let (status, capture) = match start_capture(args.interface.as_deref()) {
         Ok(res) => res,

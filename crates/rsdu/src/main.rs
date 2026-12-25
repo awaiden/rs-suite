@@ -97,6 +97,8 @@ struct Args {
     reverse_sort: bool,
     #[arg(long, help = "Do not allow deletions")]
     no_delete: bool,
+    #[command(flatten)]
+    generate: rs_common::generate::GenerateArgs,
 }
 
 fn die(msg: impl std::fmt::Display) -> ! {
@@ -106,6 +108,7 @@ fn die(msg: impl std::fmt::Display) -> ! {
 
 fn main() {
     let a = Args::parse();
+    a.generate.exit_if_requested::<Args>();
     let fmt = Fmt {
         si: a.si,
         no_prefix: a.no_prefix,
@@ -183,19 +186,27 @@ fn main() {
     let batch =
         a.non_interactive || a.summarize || a.top > 0 || a.depth > 0 || (!tty && !a.interactive);
     let interactive = !batch && a.output_file.is_none();
-    let tui_cfg = |scan_opts: Option<scan::Opts>| tui::Cfg {
-        fmt: Fmt {
-            si: a.si,
-            ..Default::default()
-        },
-        apparent: a.show_apparent_size,
-        show_count: a.show_item_count,
-        show_mtime: a.show_mtime,
-        no_color: a.no_color,
-        no_unicode: a.no_unicode,
-        // an imported file's names are not guaranteed to exist on this machine
-        no_delete: a.no_delete || a.input_file.is_some(),
-        scan_opts,
+    // only called on the TUI path, so the config file is not read for batch output
+    let tui_cfg = |scan_opts: Option<scan::Opts>| {
+        let config = rs_common::config::Config::load("rsdu");
+        for warning in &config.warnings {
+            eprintln!("rsdu: {warning}");
+        }
+        tui::Cfg {
+            fmt: Fmt {
+                si: a.si,
+                ..Default::default()
+            },
+            apparent: a.show_apparent_size,
+            show_count: a.show_item_count,
+            show_mtime: a.show_mtime,
+            no_color: a.no_color,
+            no_unicode: a.no_unicode,
+            // an imported file's names are not guaranteed to exist on this machine
+            no_delete: a.no_delete || a.input_file.is_some(),
+            scan_opts,
+            config,
+        }
     };
 
     let mut root = if let Some(f) = &a.input_file {

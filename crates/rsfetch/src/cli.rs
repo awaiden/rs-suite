@@ -59,6 +59,9 @@ pub struct CliArgs {
     /// Print supported module names and exit.
     #[arg(long)]
     pub list_modules: bool,
+
+    #[command(flatten)]
+    pub generate: rs_common::generate::GenerateArgs,
 }
 
 #[cfg(test)]

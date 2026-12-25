@@ -1,20 +1,16 @@
 use std::io::{self, Stdout};
-use std::panic;
 use std::time::Duration;
 
-use crossterm::cursor::Show;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
-use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use rs_common::config::Config;
 use rs_common::sanitize_control_chars;
+use rs_common::term;
 use rs_common::tui::Theme;
 
 use crate::model::{ServiceAction, UnitInfo, UnitStateCategory};
@@ -429,11 +425,15 @@ pub fn run_tui(client: &SystemdClient, cfg: TuiConfig) -> Result<(), String> {
     )?;
     let mut app = AppState::new(units, cfg);
     app.sync_selected_details(client);
+    let config = Config::load("rssvc");
+    for warning in &config.warnings {
+        eprintln!("rssvc: {warning}");
+    }
+    app.theme = config.theme(app.theme.no_color);
 
-    let mut terminal =
-        setup_terminal().map_err(|e| format!("failed to initialize terminal: {e}"))?;
-    let result = event_loop(&mut terminal, &mut app, client);
-    let restore_res = restore_terminal(&mut terminal);
+    let mut terminal = term::enter().map_err(|e| format!("failed to initialize terminal: {e}"))?;
+    let result = event_loop(&mut terminal, &mut app, client, &config);
+    let restore_res = terminal.restore();
 
     result.map_err(|e| format!("TUI error: {e}"))?;
     restore_res.map_err(|e| format!("failed to restore terminal: {e}"))?;
@@ -444,6 +444,7 @@ fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     app: &mut AppState,
     client: &SystemdClient,
+    config: &Config,
 ) -> io::Result<()> {
     while !app.should_quit {
         app.sync_selected_details(client);
@@ -452,6 +453,12 @@ fn event_loop(
         if event::poll(Duration::from_millis(200))?
             && let Event::Key(key) = event::read()?
         {
+            // The confirm modal reads raw keys: a rebind must never approve a service action.
+            let key = match app.input_mode {
+                _ if app.pending_action.is_some() => key,
+                InputMode::Filter => config.translate_typing(key),
+                InputMode::Normal => config.translate(key),
+            };
             app.handle_key(key, client);
         }
     }
@@ -775,30 +782,6 @@ fn centered_rect(percent_x: u16, height: u16, area: Rect) -> Rect {
             Constraint::Percentage((100 - percent_x) / 2),
         ])
         .split(vert[1])[1]
-}
-
-fn setup_terminal() -> io::Result<Terminal<CrosstermBackend<Stdout>>> {
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
-
-    let prev_hook = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        let _ = disable_raw_mode();
-        let mut out = io::stdout();
-        let _ = execute!(out, LeaveAlternateScreen, Show);
-        prev_hook(info);
-    }));
-
-    let backend = CrosstermBackend::new(stdout);
-    Terminal::new(backend)
-}
-
-fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen, Show)?;
-    terminal.show_cursor()?;
-    Ok(())
 }
 
 /// Maps a [`UnitStateCategory`] to its [`Theme`] style (exposed for unit tests).

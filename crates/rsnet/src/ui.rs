@@ -12,7 +12,7 @@ use crate::model::{CaptureStatus, format_bytes_with_unit, format_rate_with_unit}
 
 /// Renders the complete `rsnet` TUI frame: header, traffic panes, footer, and active overlays.
 pub fn render(frame: &mut Frame, app: &AppState) {
-    let theme = Theme::new(app.no_color);
+    let theme = app.config.theme(app.no_color);
     let area = frame.area();
     if area.width == 0 || area.height == 0 {
         return;
