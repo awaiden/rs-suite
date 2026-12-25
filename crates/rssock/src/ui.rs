@@ -38,7 +38,7 @@ pub fn render(frame: &mut Frame, app: &AppState) {
     }
 
     match app.input_mode {
-        InputMode::Help => render_help_overlay(frame, area, &theme),
+        InputMode::Help => render_help_overlay(frame, area, &theme, &app.config.rebinds()),
         InputMode::Detail => {
             if let Some(rec) = app.selected_record() {
                 render_detail_popup(frame, area, rec, app.numeric, &theme);
@@ -334,7 +334,7 @@ fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
         .split(vertical[1])[1]
 }
 
-fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme) {
+fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme, rebinds: &str) {
     let popup_area = centered_rect(70, 75, area);
     frame.render_widget(Clear, popup_area);
 
@@ -364,7 +364,8 @@ fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme) {
             Block::default()
                 .borders(Borders::ALL)
                 .border_style(theme.accent)
-                .title(Span::styled(" rssock Help ", theme.title)),
+                .title(Span::styled(" rssock Help ", theme.title))
+                .title_bottom(rebinds),
         )
         .wrap(Wrap { trim: false });
 

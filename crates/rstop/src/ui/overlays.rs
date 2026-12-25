@@ -13,7 +13,7 @@ pub fn render(frame: &mut Frame, table_area: Rect, app: &AppState, theme: &Theme
         InputMode::Normal => {}
         InputMode::Filter => render_filter_bar(frame, table_area, &app.filter_text, theme),
         InputMode::SignalModal(modal) => render_signal_modal(frame, frame.area(), modal, theme),
-        InputMode::Help => render_help_modal(frame, frame.area(), theme),
+        InputMode::Help => render_help_modal(frame, frame.area(), theme, &app.config.rebinds()),
     }
 }
 
@@ -122,14 +122,15 @@ fn render_signal_modal(frame: &mut Frame, area: Rect, modal: &SignalModalState, 
     frame.render_widget(footer, chunks[2]);
 }
 
-fn render_help_modal(frame: &mut Frame, area: Rect, theme: &Theme) {
+fn render_help_modal(frame: &mut Frame, area: Rect, theme: &Theme, rebinds: &str) {
     let popup_area = centered_rect(66, 18, area);
     frame.render_widget(Clear, popup_area);
 
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(theme.accent)
-        .title(Span::styled(" Keybindings Help ", theme.title));
+        .title(Span::styled(" Keybindings Help ", theme.title))
+        .title_bottom(rebinds);
 
     let bindings = [
         ("↑ / ↓ / j / k", "Move selection up / down"),

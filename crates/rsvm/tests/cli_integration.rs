@@ -81,6 +81,8 @@ impl Env {
         command
             .current_dir(cwd)
             .stdin(Stdio::null())
+            // Not the developer's shell: rsvm prints an extra tip under zsh.
+            .env("SHELL", "/bin/sh")
             .env("RSVM_HOME", self.path("home"))
             .env("RSVM_BIN_DIR", self.path("bin"))
             .env("RSVM_SHARE_DIR", self.path("share"))
@@ -223,6 +225,22 @@ fn assert_shared(env: &Env, version: Option<&str>) {
             "{file}"
         );
     }
+}
+
+#[test]
+fn zsh_users_get_the_fpath_line_once() {
+    let env = Env::new();
+    let install = |version: &str| {
+        let out = env
+            .command(Path::new(env!("CARGO_BIN_EXE_rsvm")), &env.path("work"))
+            .env("SHELL", "/usr/bin/zsh")
+            .args(["install", version])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    assert!(install("rsfind@0.1.0").contains("fpath=("));
+    assert!(!install("rsfind@0.2.0").contains("fpath=("));
 }
 
 #[test]

@@ -121,10 +121,10 @@ fn count_rpm() -> usize {
         return 0;
     }
     // Fast format string emits 1 byte per package without sorting/formatting names.
-    if let Ok(out) = Command::new("rpm").args(["-qa", "--qf", "."]).output() {
-        if out.status.success() {
-            return out.stdout.len();
-        }
+    if let Ok(out) = Command::new("rpm").args(["-qa", "--qf", "."]).output()
+        && out.status.success()
+    {
+        return out.stdout.len();
     }
     0
 }

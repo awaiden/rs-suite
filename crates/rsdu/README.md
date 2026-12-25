@@ -14,7 +14,7 @@ This downloads the latest release binary into `~/.local/bin` (override with `INS
 pin a version with `RSDU_VERSION=rsdu-v0.2.0`). Read the script first if you prefer:
 [install.sh](install.sh).
 
-From source (Rust 1.85+):
+From source (Rust 1.88+):
 
 ```sh
 cargo install --git https://github.com/awaiden/rs-suite rsdu

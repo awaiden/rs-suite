@@ -13,7 +13,7 @@ Interactive systemd service manager and inspector with a split-pane TUI and scri
 ## Requirements
 
 - Linux with `systemd` (`systemctl` and `journalctl` in `PATH`)
-- Rust toolchain (edition 2024, MSRV 1.85) — only needed if building from source
+- Rust toolchain (edition 2024, MSRV 1.88) — only needed if building from source
 
 ## Build from Source
 

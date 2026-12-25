@@ -449,10 +449,10 @@ fn extract_level_and_message(s: &str) -> (Option<LogLevel>, &str) {
 
     // Fallback: scan up to first 6 tokens for bracketed/delimited level markers
     for token in trimmed.split_whitespace().take(6) {
-        if (token.starts_with('[') && token.ends_with(']')) || token.ends_with(':') {
-            if let Some(lvl) = LogLevel::parse_token(token) {
-                return (Some(lvl), trimmed);
-            }
+        if ((token.starts_with('[') && token.ends_with(']')) || token.ends_with(':'))
+            && let Some(lvl) = LogLevel::parse_token(token)
+        {
+            return (Some(lvl), trimmed);
         }
     }
 

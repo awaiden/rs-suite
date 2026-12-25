@@ -62,6 +62,8 @@ pub struct AppState {
     /// Message and whether it is an error.
     pub banner: Option<(String, bool)>,
     pub show_help: bool,
+    /// Configured key rebinds, shown in the help window.
+    pub rebinds: String,
     pub job: Option<(Receiver<Outcome>, Instant)>,
     pub theme: Theme,
     pub quitting: bool,
@@ -80,6 +82,7 @@ impl AppState {
             pending: None,
             banner: None,
             show_help: false,
+            rebinds: String::new(),
             job: None,
             theme: Theme::new(no_color),
             quitting: false,
@@ -395,6 +398,7 @@ pub fn draw(frame: &mut Frame, app: &AppState) {
                 "p    pin in ./.rsvmrc",
                 "d    remove    r  reload release list",
                 "In the tools pane i/u/p act on the latest version.",
+                app.rebinds.trim(),
             ],
         );
     }
@@ -460,6 +464,7 @@ pub fn run_tui(store: Store, no_color: bool) -> Result<(), String> {
     }
     let mut app = AppState::new(store, std::env::current_dir().ok(), no_color);
     app.theme = config.theme(no_color);
+    app.rebinds = config.rebinds();
     app.refresh();
 
     let mut terminal = term::enter().map_err(|e| format!("failed to initialize terminal: {e}"))?;
