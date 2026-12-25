@@ -39,7 +39,7 @@ Run `rsfetch --list-logos` to print all supported canonical logo names.
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsfetch
 ```
 
-Override the install directory with `INSTALL_DIR=/usr/local/bin` or pin a release with `RSFETCH_VERSION=rsfetch-v0.1.0`.
+This installs [`rsvm`](../rsvm/README.md) and then `rsfetch`. Switch or pin versions with `rsvm`.
 
 ### Build from Source
 

@@ -5,12 +5,12 @@ Installer and version manager for the rs-suite tools.
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsvm
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh
 # or
 cargo install --git https://github.com/awaiden/rs-suite rsvm
 ```
 
-Prebuilt `rsvm` binaries exist from the first release that includes it.
+The script also runs `rsvm install`; its arguments are passed on.
 Needs `curl` or `wget`, `tar`, and `sha256sum` or `shasum` at runtime.
 
 ## Usage
@@ -63,7 +63,7 @@ The TUI reads theme and key settings from `~/.config/rs-suite/config.toml`
 - `.rsvmrc` holds one `tool version` pair per line; `#` starts a comment.
 - Every download is checked against its published SHA-256.
 
-A file that `rsvm` did not create (for example one from `install.sh`) is only replaced with
+A file that `rsvm` did not create (for example one from an older installer) is only replaced with
 `--force`, or after confirming in the TUI.
 
 `rsnet` live capture needs the capability on the real binary, and again after each update:

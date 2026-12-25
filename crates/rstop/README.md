@@ -18,11 +18,11 @@ Fast, interactive Linux terminal system monitor written in Rust, inspired by `ht
 
 ### Quick Install (Linux x86_64 / aarch64)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/crates/rstop/install.sh | sh
+```sh
+curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rstop
 ```
 
-You can also download archives directly from [GitHub Releases](https://github.com/awaiden/rs-suite/releases) or override the install directory with `RSTOP_INSTALL_DIR=~/.local/bin`.
+This installs [`rsvm`](../rsvm/README.md) and then `rstop`. Switch or pin versions with `rsvm`.
 
 ### Build from Source
 
