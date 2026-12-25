@@ -35,6 +35,8 @@ type Chord = (KeyCode, KeyModifiers);
 pub struct Config {
     theme: Vec<(String, Style)>,
     keys: HashMap<Chord, Chord>,
+    /// "from=to" as written in the file, per source chord.
+    labels: HashMap<Chord, String>,
     /// Problems found while loading; print them to stderr before entering the TUI.
     pub warnings: Vec<String>,
 }
@@ -95,6 +97,16 @@ impl Config {
             None => {}
         }
         config
+    }
+
+    /// One line naming the configured rebinds, for help windows; empty without any.
+    pub fn rebinds(&self) -> String {
+        if self.labels.is_empty() {
+            return String::new();
+        }
+        let mut labels: Vec<&str> = self.labels.values().map(String::as_str).collect();
+        labels.sort_unstable();
+        format!(" rebound: {} ", labels.join(", "))
     }
 
     /// `Theme::new(no_color)` with the configured overrides; `no_color` ignores them.
@@ -188,8 +200,10 @@ impl Config {
                 Some(((KeyCode::Char('c'), mods), _)) if mods.contains(KeyModifiers::CONTROL) => {
                     self.warn(&format!("`{section}`: ctrl+c cannot be remapped"));
                 }
-                Some((from, to)) => {
-                    self.keys.insert(from, to);
+                Some((source, target)) => {
+                    self.keys.insert(source, target);
+                    let label = format!("{from}={}", to.as_str().unwrap_or_default());
+                    self.labels.insert(source, sanitize_control_chars(&label));
                 }
                 None => self.warn(&format!("`{section}`: invalid binding for `{from}`")),
             }
@@ -434,5 +448,15 @@ mod tests {
             Some("/h/.config/rs-suite/config.toml".into())
         );
         assert_eq!(path(&[]), None);
+    }
+
+    #[test]
+    fn rebinds_describes_the_effective_bindings() {
+        assert_eq!(Config::default().rebinds(), "");
+        let text = "[keys]\nx = \"q\"\n\"ctrl+n\" = \"down\"\n[rsdu.keys]\n\"ctrl+n\" = \"pgdn\"\n";
+        assert_eq!(
+            Config::parse("rsdu", text).rebinds(),
+            " rebound: ctrl+n=pgdn, x=q "
+        );
     }
 }

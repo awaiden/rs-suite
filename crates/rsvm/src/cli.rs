@@ -1,5 +1,4 @@
 use clap::{Parser, Subcommand};
-use rs_common::generate::GenerateArgs;
 
 /// Installer and version manager for the rs-suite tools.
 #[derive(Debug, Clone, Parser)]
@@ -13,9 +12,6 @@ pub struct Args {
     /// Disable colors in the TUI
     #[arg(long, global = true)]
     pub no_color: bool,
-
-    #[command(flatten)]
-    pub generate: GenerateArgs,
 
     #[command(subcommand)]
     pub command: Option<Command>,

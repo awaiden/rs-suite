@@ -77,6 +77,8 @@ pub struct AppState {
     pub pending_action: Option<PendingAction>,
     pub banner: Option<Banner>,
     pub show_help: bool,
+    /// Configured key rebinds, shown in the help window.
+    pub rebinds: String,
     pub dry_run: bool,
     pub user_mode: bool,
     pub theme: Theme,
@@ -120,6 +122,7 @@ impl AppState {
                 is_error: false,
             }),
             show_help: false,
+            rebinds: String::new(),
             dry_run: cfg.dry_run,
             user_mode: cfg.user_mode,
             theme: Theme::new(cfg.no_color),
@@ -430,6 +433,7 @@ pub fn run_tui(client: &SystemdClient, cfg: TuiConfig) -> Result<(), String> {
         eprintln!("rssvc: {warning}");
     }
     app.theme = config.theme(app.theme.no_color);
+    app.rebinds = config.rebinds();
 
     let mut terminal = term::enter().map_err(|e| format!("failed to initialize terminal: {e}"))?;
     let result = event_loop(&mut terminal, &mut app, client, &config);
@@ -506,7 +510,7 @@ fn draw_ui(frame: &mut ratatui::Frame, app: &AppState) {
     if let Some(pending) = &app.pending_action {
         draw_confirm_modal(frame, pending, app.dry_run, &app.theme);
     } else if app.show_help {
-        draw_help_modal(frame, &app.theme);
+        draw_help_modal(frame, &app.theme, &app.rebinds);
     }
 }
 
@@ -730,7 +734,7 @@ fn draw_confirm_modal(
     frame.render_widget(modal, area);
 }
 
-fn draw_help_modal(frame: &mut ratatui::Frame, theme: &Theme) {
+fn draw_help_modal(frame: &mut ratatui::Frame, theme: &Theme, rebinds: &str) {
     let area = centered_rect(66, 17, frame.area());
     frame.render_widget(Clear, area);
 
@@ -759,7 +763,8 @@ fn draw_help_modal(frame: &mut ratatui::Frame, theme: &Theme) {
         Block::default()
             .borders(Borders::ALL)
             .border_style(theme.accent)
-            .title(Span::styled(" rssvc Help ", theme.title)),
+            .title(Span::styled(" rssvc Help ", theme.title))
+            .title_bottom(rebinds),
     );
     frame.render_widget(modal, area);
 }

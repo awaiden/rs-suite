@@ -13,7 +13,7 @@ Interactive Linux socket and connection explorer written in Rust, designed as a 
 ## Requirements
 
 - Linux (reads `/proc/net/{tcp,tcp6,udp,udp6,unix}` and `/proc/<pid>/fd/*`)
-- Rust toolchain (edition 2024, MSRV 1.85) — only needed if building from source
+- Rust toolchain (edition 2024, MSRV 1.88) — only needed if building from source
 
 ## Build from Source
 

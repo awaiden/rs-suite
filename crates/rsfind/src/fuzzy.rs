@@ -153,12 +153,11 @@ impl FuzzyEngine {
             self.scratch_indices.clear();
             if let Some(score) =
                 clause.indices(haystack, &mut self.matcher, &mut self.scratch_indices)
+                && best_score.is_none_or(|prev| score > prev)
             {
-                if best_score.is_none_or(|prev| score > prev) {
-                    best_score = Some(score);
-                    best_indices.clear();
-                    best_indices.extend_from_slice(&self.scratch_indices);
-                }
+                best_score = Some(score);
+                best_indices.clear();
+                best_indices.extend_from_slice(&self.scratch_indices);
             }
         }
 

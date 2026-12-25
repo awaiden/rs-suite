@@ -29,7 +29,7 @@ Run `rsfetch --list-logos` to print all supported canonical logo names.
 ## Requirements
 
 - Linux (reads `/proc`, `/sys`, `/etc/os-release`, `uname`, `statvfs`, and `getifaddrs`; non-Linux hosts use graceful fallbacks)
-- Rust toolchain (edition 2024, MSRV 1.85) — only needed if building from source
+- Rust toolchain (edition 2024, MSRV 1.88) — only needed if building from source
 
 ## Install
 

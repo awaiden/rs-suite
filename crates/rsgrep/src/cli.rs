@@ -84,9 +84,6 @@ pub struct Args {
     #[arg(long)]
     pub no_color: bool,
 
-    #[command(flatten)]
-    pub generate: rs_common::generate::GenerateArgs,
-
     /// Launch interactive split-pane TUI.
     #[arg(long, visible_alias = "tui")]
     pub interactive: bool,

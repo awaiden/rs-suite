@@ -131,9 +131,6 @@ pub struct CliArgs {
     /// Disable color styling.
     #[arg(long)]
     pub no_color: bool,
-
-    #[command(flatten)]
-    pub generate: rs_common::generate::GenerateArgs,
 }
 
 #[cfg(test)]

@@ -169,11 +169,11 @@ pub fn search_file(
     for &(idx, _) in &match_indices {
         let start = idx.saturating_sub(before_context);
         let end = (idx + after_context).min(max_idx);
-        if let Some(last) = ranges.last_mut() {
-            if start <= last.1 + 1 {
-                last.1 = last.1.max(end);
-                continue;
-            }
+        if let Some(last) = ranges.last_mut()
+            && start <= last.1 + 1
+        {
+            last.1 = last.1.max(end);
+            continue;
         }
         ranges.push((start, end));
     }

@@ -306,7 +306,7 @@ for tool in $TOOLS; do
     tags="$(
       printf '%s\n' "$RELEASES_JSON" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' \
-        | grep -E "^(${tool}-v|v[0-9])" || true
+        | grep -E "^(${tool}-v|v)[0-9]+\.[0-9]+\.[0-9]+$" || true
     )"
     tag=""
     for candidate in $tags; do

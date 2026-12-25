@@ -13,8 +13,8 @@ use rslog::source::{FileTailer, JournalEvent, JournalOpts, JournalStream, read_j
 use rslog::tui::{AppState, run_tui};
 
 fn main() -> ExitCode {
+    rs_common::generate::exit_if_requested::<Args>();
     let args = Args::parse();
-    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 
@@ -242,14 +242,14 @@ fn follow_files_cli(
             match tailer.poll() {
                 Ok(entries) => {
                     for entry in entries {
-                        if filter.matches(&entry) {
-                            if let Err(err) = write_entry(&mut writer, &entry, out_opts) {
-                                if err.kind() == ErrorKind::BrokenPipe {
-                                    return ExitCode::SUCCESS;
-                                }
-                                eprintln!("rslog: {err}");
-                                return ExitCode::from(2);
+                        if filter.matches(&entry)
+                            && let Err(err) = write_entry(&mut writer, &entry, out_opts)
+                        {
+                            if err.kind() == ErrorKind::BrokenPipe {
+                                return ExitCode::SUCCESS;
                             }
+                            eprintln!("rslog: {err}");
+                            return ExitCode::from(2);
                         }
                     }
                 }

@@ -76,6 +76,14 @@ pub fn sync(store: &Store, tool: &str) -> Vec<String> {
         }
         Err(err) => warnings.push(format!("warning: completions not updated: {err}")),
     }
+    // zsh does not search user data directories by default; say so on the first install.
+    let first = !share.join(location(Generate::Zsh, "rsvm")).exists();
+    if first && std::env::var_os("SHELL").is_some_and(|s| Path::new(&s).ends_with("zsh")) {
+        warnings.push(format!(
+            "tip: zsh completions need this before compinit: fpath=({} $fpath)",
+            share.join("zsh/site-functions").display()
+        ));
+    }
     let files = KINDS.map(|(what, _)| (share.join(location(what, "rsvm")), own(what)));
     apply(&store.home.join("manifest/rsvm"), files, &mut warnings);
     warnings
@@ -178,9 +186,9 @@ fn apply(manifest: &Path, files: [(PathBuf, Option<Vec<u8>>); 4], warnings: &mut
             }
         }
     });
-    if owned != before {
-        if let Err(e) = write_manifest(manifest, &owned) {
-            warnings.push(format!("warning: cannot write {}: {e}", manifest.display()));
-        }
+    if owned != before
+        && let Err(e) = write_manifest(manifest, &owned)
+    {
+        warnings.push(format!("warning: cannot write {}: {e}", manifest.display()));
     }
 }

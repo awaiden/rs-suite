@@ -600,31 +600,31 @@ impl App {
         };
         f.render_widget(Paragraph::new(line), l2);
 
-        if self.confirm {
-            if let Some(c) = self.sel.selected().and_then(|i| children.get(i)) {
-                let cname = rs_common::sanitize_control_chars(&c.name);
-                let label = if c.is_dir() {
-                    format!("/{cname}")
-                } else {
-                    cname
-                };
-                let lines = vec![
-                    Line::from(format!(
-                        "Delete {label} ({})?",
-                        self.cfg.fmt.size(self.metric(c))
-                    )),
-                    Line::from(""),
-                    Line::from("y: delete   any other key: cancel"),
-                ];
-                popup(
-                    f,
-                    56,
-                    5,
-                    " Delete ",
-                    self.theme.style_or_default(self.theme.usage_high),
-                    lines,
-                );
-            }
+        if self.confirm
+            && let Some(c) = self.sel.selected().and_then(|i| children.get(i))
+        {
+            let cname = rs_common::sanitize_control_chars(&c.name);
+            let label = if c.is_dir() {
+                format!("/{cname}")
+            } else {
+                cname
+            };
+            let lines = vec![
+                Line::from(format!(
+                    "Delete {label} ({})?",
+                    self.cfg.fmt.size(self.metric(c))
+                )),
+                Line::from(""),
+                Line::from("y: delete   any other key: cancel"),
+            ];
+            popup(
+                f,
+                56,
+                5,
+                " Delete ",
+                self.theme.style_or_default(self.theme.usage_high),
+                lines,
+            );
         }
         if let Some(d) = &self.deleting {
             let lines = vec![
@@ -654,7 +654,7 @@ impl App {
         }
         if self.help {
             let k = |a: &str, b: &str| Line::from(format!("  {a:<18}{b}"));
-            let lines = vec![
+            let mut lines = vec![
                 k("j/k ↑/↓", "move"),
                 k("l/→/Enter", "open directory"),
                 k("h/←/Backspace", "parent directory"),
@@ -670,6 +670,10 @@ impl App {
                 Line::from(""),
                 Line::from("  press any key to close"),
             ];
+            let rebinds = self.cfg.config.rebinds();
+            if !rebinds.is_empty() {
+                lines.push(Line::from(rebinds));
+            }
             popup(
                 f,
                 56,

@@ -44,7 +44,7 @@ pub fn render(frame: &mut Frame, app: &AppState) {
     }
 
     if app.input_mode == InputMode::Help {
-        render_help_overlay(frame, area, &theme);
+        render_help_overlay(frame, area, &theme, &app.config.rebinds());
     }
 }
 
@@ -496,7 +496,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &AppState, theme: &Theme) {
     );
 }
 
-fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme) {
+fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme, rebinds: &str) {
     let width = area.width.min(64).max(20.min(area.width));
     let height = area.height.min(18).max(8.min(area.height));
     let x = area.x + area.width.saturating_sub(width) / 2;
@@ -524,7 +524,8 @@ fn render_help_overlay(frame: &mut Frame, area: Rect, theme: &Theme) {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(theme.accent)
-        .title(Span::styled(" Help ", theme.title));
+        .title(Span::styled(" Help ", theme.title))
+        .title_bottom(rebinds);
 
     let paragraph = Paragraph::new(help_lines)
         .block(block)

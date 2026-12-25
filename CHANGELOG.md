@@ -5,20 +5,21 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-25
 
 ### Added
 
 - `rsvm`, an installer and version manager for the rs-suite tools, with a CLI and a TUI.
   It keeps several versions side by side, selects one globally or per project through
   `.rsvmrc`, and checks every download against its SHA-256 checksum.
-- Shell completions and man pages, set up through `rsvm`.
+- Shell completions and man pages (`<tool> --generate`), set up through `rsvm`.
 - Persistent theme and key configuration in `~/.config/rs-suite/config.toml`.
 - `install.sh` can install `rsvm` (only when named explicitly), pinned with `RSVM_VERSION`.
 
 ### Changed
 
 - All crates share one version, set in the workspace `Cargo.toml`.
+- The minimum supported Rust version is 1.88.
 - Terminal setup and restore handling is shared between the tools.
 - `install.sh --from-source` now installs into `~/.local/bin` (or `--dir` / `INSTALL_DIR`)
   instead of Cargo's bin directory, and honors pinned release tags.
@@ -35,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interrupted.
 - Releases are no longer published when a build fails or is cancelled.
 - Releases are rejected when the tag does not match the Cargo version.
+- Prerelease tags are published as prereleases, and `install.sh` does not pick them.
 - `rsdu`, `rsfind` and `rsgrep` are tested before their release binaries are built.
 - Release archives of `rsfind`, `rsgrep`, `rssock`, `rsfetch`, `rslog` and `rssvc` include
   the crate's own `LICENSE` file.
@@ -52,5 +54,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Crate versions were not unified in this release: `rsdu` reported 0.2.0, `rstop` 0.1.1,
 and the others 0.1.0.
 
-[0.2.0]: https://github.com/awaiden/rs-suite/compare/v0.1.0...HEAD
+[0.2.0]: https://github.com/awaiden/rs-suite/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/awaiden/rs-suite/releases/tag/v0.1.0

@@ -43,9 +43,6 @@ pub struct Args {
     /// Disable ANSI colors in CLI output and TUI
     #[arg(long)]
     pub no_color: bool,
-
-    #[command(flatten)]
-    pub generate: rs_common::generate::GenerateArgs,
 }
 
 impl Args {

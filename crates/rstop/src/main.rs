@@ -141,8 +141,8 @@ fn run_event_loop(
 }
 
 fn main() -> io::Result<()> {
+    rs_common::generate::exit_if_requested::<CliArgs>();
     let args = CliArgs::parse();
-    args.generate.exit_if_requested::<CliArgs>();
 
     let mut app = AppState::from_cli(&args);
     let mut collector = SystemCollector::new(HISTORY_CAPACITY);

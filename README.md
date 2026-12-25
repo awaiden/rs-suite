@@ -87,7 +87,7 @@ All release archives are verified against their `.sha256` checksums before extra
 
 ### Install via Cargo (From Source)
 
-Requires Rust **1.85+** (edition 2024):
+Requires Rust **1.88+** (edition 2024):
 
 ```sh
 cargo install --git https://github.com/awaiden/rs-suite rsdu

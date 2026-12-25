@@ -179,10 +179,10 @@ pub fn walk_stream(opts: &WalkOpts, tx: Sender<FoundEntry>) -> Result<(), String
                 return WalkState::Quit;
             }
 
-            if let Some(limit) = max_results {
-                if sent_count.load(Ordering::Relaxed) >= limit {
-                    return WalkState::Quit;
-                }
+            if let Some(limit) = max_results
+                && sent_count.load(Ordering::Relaxed) >= limit
+            {
+                return WalkState::Quit;
             }
 
             WalkState::Continue
@@ -201,10 +201,10 @@ pub fn walk_collect(opts: &WalkOpts) -> Result<Vec<FoundEntry>, String> {
 
 fn format_display_path(path: &Path) -> String {
     let s = path.to_string_lossy();
-    if let Some(stripped) = s.strip_prefix("./") {
-        if !stripped.is_empty() {
-            return stripped.to_string();
-        }
+    if let Some(stripped) = s.strip_prefix("./")
+        && !stripped.is_empty()
+    {
+        return stripped.to_string();
     }
     s.into_owned()
 }
