@@ -128,10 +128,12 @@ fn parse_time_or_duration(spec: &str, now: SystemTime) -> Result<SystemTime, Str
     }
 
     // Try ISO-8601 date / datetime first (YYYY-MM-DD or YYYY-MM-DD[T ]HH:MM:SS).
-    if s.len() >= 10 && s.as_bytes().get(4) == Some(&b'-') && s.as_bytes().get(7) == Some(&b'-') {
-        if let Some(ts) = parse_iso_datetime(s) {
-            return Ok(ts);
-        }
+    if s.len() >= 10
+        && s.as_bytes().get(4) == Some(&b'-')
+        && s.as_bytes().get(7) == Some(&b'-')
+        && let Some(ts) = parse_iso_datetime(s)
+    {
+        return Ok(ts);
     }
 
     // Otherwise parse as a relative duration like `10m`, `2d`, `1w`, `30s`.

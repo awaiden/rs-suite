@@ -52,12 +52,11 @@ pub fn collect_resolution() -> Option<ModuleEntry> {
                     continue;
                 }
             }
-            if let Ok(raw) = fs::read_to_string(&modes_path) {
-                if let Some(m) = parse_drm_mode(&raw) {
-                    if seen.insert(m.clone()) {
-                        modes.push(m);
-                    }
-                }
+            if let Ok(raw) = fs::read_to_string(&modes_path)
+                && let Some(m) = parse_drm_mode(&raw)
+                && seen.insert(m.clone())
+            {
+                modes.push(m);
             }
         }
     }
@@ -150,10 +149,10 @@ fn scan_proc_for_wm() -> Option<&'static str> {
             continue;
         }
         let comm_path = entry.path().join("comm");
-        if let Ok(comm) = fs::read_to_string(comm_path) {
-            if let Some(wm) = detect_wm_from_comms([comm.as_str()]) {
-                return Some(wm);
-            }
+        if let Ok(comm) = fs::read_to_string(comm_path)
+            && let Some(wm) = detect_wm_from_comms([comm.as_str()])
+        {
+            return Some(wm);
         }
     }
     None

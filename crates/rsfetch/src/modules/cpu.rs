@@ -61,10 +61,10 @@ pub fn parse_cpuinfo(content: &str, max_freq_khz: Option<u64>) -> Option<CpuInfo
                 cpu_cores_field = val.parse().ok();
             }
             "cpu MHz" => {
-                if let Ok(mhz) = val.parse::<f64>() {
-                    if mhz > max_cpu_mhz {
-                        max_cpu_mhz = mhz;
-                    }
+                if let Ok(mhz) = val.parse::<f64>()
+                    && mhz > max_cpu_mhz
+                {
+                    max_cpu_mhz = mhz;
                 }
             }
             _ => {}

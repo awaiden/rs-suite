@@ -92,10 +92,10 @@ pub fn format_dmi_host(
 
 /// Returns the sanitized system hostname via `uname` or `/proc/sys/kernel/hostname`.
 pub fn get_hostname() -> String {
-    if let Some(uts) = kernel::uname() {
-        if !uts.nodename.is_empty() {
-            return uts.nodename;
-        }
+    if let Some(uts) = kernel::uname()
+        && !uts.nodename.is_empty()
+    {
+        return uts.nodename;
     }
     if let Ok(raw) = fs::read_to_string("/proc/sys/kernel/hostname") {
         let cleaned = sanitize_control_chars(raw.trim());

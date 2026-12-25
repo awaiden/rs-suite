@@ -242,14 +242,14 @@ fn follow_files_cli(
             match tailer.poll() {
                 Ok(entries) => {
                     for entry in entries {
-                        if filter.matches(&entry) {
-                            if let Err(err) = write_entry(&mut writer, &entry, out_opts) {
-                                if err.kind() == ErrorKind::BrokenPipe {
-                                    return ExitCode::SUCCESS;
-                                }
-                                eprintln!("rslog: {err}");
-                                return ExitCode::from(2);
+                        if filter.matches(&entry)
+                            && let Err(err) = write_entry(&mut writer, &entry, out_opts)
+                        {
+                            if err.kind() == ErrorKind::BrokenPipe {
+                                return ExitCode::SUCCESS;
                             }
+                            eprintln!("rslog: {err}");
+                            return ExitCode::from(2);
                         }
                     }
                 }

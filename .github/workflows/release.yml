@@ -14,6 +14,10 @@ on:
       - "rslog-v*"
       - "rssvc-v*"
       - "rsvm-v*"
+  # Dry run: builds and packages everything, publishes nothing.
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,7 +42,12 @@ jobs:
         run: |
           set -euo pipefail
           all="rsdu rsfind rsgrep rstop rsnet rssock rsfetch rslog rssvc rsvm"
-          tag="$GITHUB_REF_NAME"
+          metadata="$(cargo metadata --no-deps --format-version 1)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(jq -r '.packages[] | select(.name == "rsvm") | .version' <<<"$metadata")"
+          fi
           case "$tag" in
             v*)   tools="$all"; version="${tag#v}" ;;
             *-v*) tools="${tag%%-v*}"; version="${tag#*-v}"
@@ -45,7 +55,6 @@ jobs:
             *)    echo "::error::unrecognised tag $tag"; exit 1 ;;
           esac
 
-          metadata="$(cargo metadata --no-deps --format-version 1)"
           status=0
           for tool in $tools; do
             have="$(jq -r --arg name "$tool" '.packages[] | select(.name == $name) | .version' <<<"$metadata")"
@@ -79,6 +88,7 @@ jobs:
               | {tool: $tool} + .
             ]}')"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.tool }} (${{ matrix.target }})
@@ -123,7 +133,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          name="${{ matrix.tool }}-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="${{ matrix.tool }}-${{ needs.plan.outputs.tag }}-${{ matrix.target }}"
           mkdir -p "$name"
           cp "target/${{ matrix.target }}/release/${{ matrix.tool }}" crates/${{ matrix.tool }}/LICENSE crates/${{ matrix.tool }}/README.md "$name/"
           tar czf "$name.tar.gz" "$name"
@@ -143,6 +153,7 @@ jobs:
       contents: write
     # The default success() condition blocks publishing if any build fails or is cancelled.
     needs: [plan, build]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -155,4 +166,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          # v0.3.0-rc.1 and the like must not be installed as the latest version.
+          prerelease: ${{ contains(needs.plan.outputs.tag, '-rc') || contains(needs.plan.outputs.tag, '-beta') || contains(needs.plan.outputs.tag, '-alpha') }}
           files: dist/*

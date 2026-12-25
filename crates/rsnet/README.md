@@ -14,7 +14,7 @@ Interactive Linux network bandwidth and connection-per-process monitor written i
 
 - Linux (reads `/proc/net/dev`, `/proc/net/{tcp,tcp6,udp,udp6}`, and `/proc/<pid>/fd/*`; uses `AF_PACKET` raw sockets for live per-packet attribution)
 - `CAP_NET_RAW` / `CAP_NET_ADMIN` capabilities or `sudo` for live packet capture (runs in `PROCFS-ONLY` fallback mode without elevated privileges)
-- Rust toolchain (edition 2024, MSRV 1.85) — only needed if building from source
+- Rust toolchain (edition 2024, MSRV 1.88) — only needed if building from source
 
 ## Install
 
