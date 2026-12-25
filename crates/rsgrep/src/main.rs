@@ -9,8 +9,8 @@ use rsgrep::search::{SearchOpts, search};
 use rsgrep::tui::{TuiOutcome, run_tui};
 
 fn main() -> ExitCode {
+    rs_common::generate::exit_if_requested::<Args>();
     let args = Args::parse();
-    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 

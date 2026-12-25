@@ -213,8 +213,8 @@ fn run_tui_mode(
 }
 
 fn main() {
+    rs_common::generate::exit_if_requested::<CliArgs>();
     let args = CliArgs::parse();
-    args.generate.exit_if_requested::<CliArgs>();
 
     let (status, capture) = match start_capture(args.interface.as_deref()) {
         Ok(res) => res,

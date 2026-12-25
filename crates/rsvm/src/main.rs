@@ -18,8 +18,8 @@ fn main() -> ExitCode {
     let result = match name.and_then(|n| tool_name(n).ok()) {
         Some(tool) => Err(shim(tool, argv.collect())),
         None => {
+            rs_common::generate::exit_if_requested::<Args>();
             let args = Args::parse();
-            args.generate.exit_if_requested::<Args>();
             run(args)
         }
     };

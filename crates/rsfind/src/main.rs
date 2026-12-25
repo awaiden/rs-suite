@@ -12,8 +12,8 @@ use rsfind::tui::{TuiConfig, TuiOutcome, run_tui, spawn_stdin_reader};
 use rsfind::walk::{WalkOpts, walk_collect, walk_stream};
 
 fn main() -> ExitCode {
+    rs_common::generate::exit_if_requested::<Args>();
     let args = Args::parse();
-    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 

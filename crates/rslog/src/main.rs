@@ -13,8 +13,8 @@ use rslog::source::{FileTailer, JournalEvent, JournalOpts, JournalStream, read_j
 use rslog::tui::{AppState, run_tui};
 
 fn main() -> ExitCode {
+    rs_common::generate::exit_if_requested::<Args>();
     let args = Args::parse();
-    args.generate.exit_if_requested::<Args>();
     run(args)
 }
 

@@ -100,8 +100,8 @@ fn run_oneshot_mode(args: &CliArgs) -> io::Result<()> {
 }
 
 fn main() {
+    rs_common::generate::exit_if_requested::<CliArgs>();
     let args = CliArgs::parse();
-    args.generate.exit_if_requested::<CliArgs>();
 
     let result = if args.tui {
         run_tui_mode(&args)

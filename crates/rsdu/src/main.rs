@@ -97,8 +97,6 @@ struct Args {
     reverse_sort: bool,
     #[arg(long, help = "Do not allow deletions")]
     no_delete: bool,
-    #[command(flatten)]
-    generate: rs_common::generate::GenerateArgs,
 }
 
 fn die(msg: impl std::fmt::Display) -> ! {
@@ -107,8 +105,8 @@ fn die(msg: impl std::fmt::Display) -> ! {
 }
 
 fn main() {
+    rs_common::generate::exit_if_requested::<Args>();
     let a = Args::parse();
-    a.generate.exit_if_requested::<Args>();
     let fmt = Fmt {
         si: a.si,
         no_prefix: a.no_prefix,

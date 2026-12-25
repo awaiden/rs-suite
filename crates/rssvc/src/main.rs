@@ -8,8 +8,8 @@ use rssvc::systemd::SystemdClient;
 use rssvc::tui::{TuiConfig, run_tui};
 
 fn main() -> ExitCode {
+    rs_common::generate::exit_if_requested::<Args>();
     let args = Args::parse();
-    args.generate.exit_if_requested::<Args>();
     let client = SystemdClient::new(args.user, args.dry_run);
 
     if args.is_cli_mode() {

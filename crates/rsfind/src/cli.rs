@@ -190,9 +190,6 @@ pub struct Args {
         value_name = "CMD"
     )]
     pub exec_batch: Vec<String>,
-
-    #[command(flatten)]
-    pub generate: rs_common::generate::GenerateArgs,
 }
 
 impl Args {
