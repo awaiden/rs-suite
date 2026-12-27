@@ -14,6 +14,13 @@ A Cargo workspace monorepo for fast Rust CLI and TUI system utilities.
 - **[`rssvc`](crates/rssvc/README.md)** — Interactive systemd service manager and inspector (`rssvc` binary). See [crates/rssvc/README.md](crates/rssvc/README.md).
 - **[`rstop`](crates/rstop/README.md)** — Interactive system and process monitor (`rstop` binary). See [crates/rstop/README.md](crates/rstop/README.md).
 - **[`rsvm`](crates/rsvm/README.md)** — Installer and version manager for the tools above (`rsvm` binary). See [crates/rsvm/README.md](crates/rsvm/README.md).
+- **[`rsdf`](crates/rsdf/README.md)** — Disk and mount viewer with live I/O rates (`rsdf` binary). See [crates/rsdf/README.md](crates/rsdf/README.md).
+- **[`rsbox`](crates/rsbox/README.md)** — Interactive Podman and Docker container manager (`rsbox` binary). See [crates/rsbox/README.md](crates/rsbox/README.md).
+- **[`rscron`](crates/rscron/README.md)** — Viewer for systemd timers and cron jobs (`rscron` binary). See [crates/rscron/README.md](crates/rscron/README.md).
+- **[`rssens`](crates/rssens/README.md)** — Temperature, fan, voltage and battery monitor (`rssens` binary). See [crates/rssens/README.md](crates/rssens/README.md).
+- **[`rsbench`](crates/rsbench/README.md)** — Command-line benchmarking tool (`rsbench` binary). See [crates/rsbench/README.md](crates/rsbench/README.md).
+- **[`rshex`](crates/rshex/README.md)** — Interactive hex viewer (`rshex` binary). See [crates/rshex/README.md](crates/rshex/README.md).
+- **[`rsjson`](crates/rsjson/README.md)** — Interactive JSON explorer (`rsjson` binary). See [crates/rsjson/README.md](crates/rsjson/README.md).
 - **[`rs-common`](crates/rs-common/)** — Shared internal library for size/rate/duration formatting, TUI color palettes, terminal setup, the config file, completion and man page generation, and `/proc` parsing utilities.
 
 ## Installation
@@ -23,8 +30,8 @@ curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | 
 ```
 
 The script installs [`rsvm`](crates/rsvm/README.md) into `~/.local/bin` (override with
-`INSTALL_DIR`), then runs `rsvm install`: every tool available for your platform (all nine on
-Linux; `rsdu`, `rsfind`, `rsgrep` on macOS arm64). Arguments are passed to `rsvm install`:
+`INSTALL_DIR`), then runs `rsvm install`: every tool available for your platform (all sixteen on
+Linux; `rsdu`, `rsfind`, `rsgrep`, `rsbench`, `rshex`, `rsjson` on macOS arm64). Arguments are passed to `rsvm install`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/awaiden/rs-suite/main/install.sh | sh -s -- rsdu rstop@0.2.0
@@ -60,6 +67,13 @@ rsvm uninstall rsdu
 | `rsfetch` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
 | `rslog` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
 | `rssvc` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
+| `rsdf` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
+| `rsbox` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
+| `rscron` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
+| `rssens` | `x86_64-unknown-linux-musl` | `aarch64-unknown-linux-gnu` | — (Linux only) |
+| `rsbench` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
+| `rshex` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
+| `rsjson` | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` | `aarch64-apple-darwin` |
 
 All release archives are verified against their `.sha256` checksums before extraction.
 
@@ -78,6 +92,13 @@ cargo install --git https://github.com/awaiden/rs-suite rssock
 cargo install --git https://github.com/awaiden/rs-suite rssvc
 cargo install --git https://github.com/awaiden/rs-suite rstop
 cargo install --git https://github.com/awaiden/rs-suite rsvm
+cargo install --git https://github.com/awaiden/rs-suite rsdf
+cargo install --git https://github.com/awaiden/rs-suite rsbox
+cargo install --git https://github.com/awaiden/rs-suite rscron
+cargo install --git https://github.com/awaiden/rs-suite rssens
+cargo install --git https://github.com/awaiden/rs-suite rsbench
+cargo install --git https://github.com/awaiden/rs-suite rshex
+cargo install --git https://github.com/awaiden/rs-suite rsjson
 ```
 
 ### Post-Install: `rsnet` Live Packet Capture (Optional)
@@ -136,6 +157,13 @@ cargo build --release -p rssock
 cargo build --release -p rssvc
 cargo build --release -p rstop
 cargo build --release -p rsvm
+cargo build --release -p rsdf
+cargo build --release -p rsbox
+cargo build --release -p rscron
+cargo build --release -p rssens
+cargo build --release -p rsbench
+cargo build --release -p rshex
+cargo build --release -p rsjson
 ```
 
 ## Releases

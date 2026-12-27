@@ -1,0 +1,20 @@
+[package]
+name = "rsjson"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Interactive JSON explorer"
+license.workspace = true
+repository = "https://github.com/awaiden/rs-suite"
+categories = ["command-line-utilities"]
+
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+rs-common.workspace = true
+serde_json.workspace = true
+
+# Without it crossterm cannot read /dev/tty on macOS when the document comes from stdin.
+[target.'cfg(target_os = "macos")'.dependencies]
+crossterm = { workspace = true, features = ["use-dev-tty"] }

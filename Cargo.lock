@@ -345,6 +345,7 @@ dependencies = [
  "crossterm_winapi",
  "derive_more",
  "document-features",
+ "filedescriptor",
  "mio",
  "parking_lot",
  "rustix",
@@ -1387,6 +1388,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsbench"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "libc",
+ "rs-common",
+ "serde_json",
+]
+
+[[package]]
+name = "rsbox"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "ratatui",
+ "rs-common",
+ "serde_json",
+]
+
+[[package]]
+name = "rscron"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "libc",
+ "ratatui",
+ "rs-common",
+ "serde_json",
+]
+
+[[package]]
+name = "rsdf"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "ratatui",
+ "rs-common",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "rsdu"
 version = "0.2.0"
 dependencies = [
@@ -1444,6 +1490,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "rshex"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "libc",
+ "ratatui",
+ "rs-common",
+ "serde_json",
+]
+
+[[package]]
+name = "rsjson"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "ratatui",
+ "rs-common",
+ "serde_json",
+]
+
+[[package]]
 name = "rslog"
 version = "0.2.0"
 dependencies = [
@@ -1467,6 +1536,17 @@ dependencies = [
  "ratatui",
  "rs-common",
  "rustix",
+ "serde_json",
+]
+
+[[package]]
+name = "rssens"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "ratatui",
+ "rs-common",
  "serde_json",
 ]
 

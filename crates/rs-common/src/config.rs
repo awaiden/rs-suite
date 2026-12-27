@@ -24,8 +24,9 @@ use toml::{Table, Value};
 use crate::sanitize_control_chars;
 use crate::tui::Theme;
 
-const TOOLS: [&str; 10] = [
+const TOOLS: [&str; 17] = [
     "rsdu", "rsfetch", "rsfind", "rsgrep", "rslog", "rsnet", "rssock", "rssvc", "rstop", "rsvm",
+    "rsdf", "rsbox", "rscron", "rssens", "rsbench", "rshex", "rsjson",
 ];
 
 type Chord = (KeyCode, KeyModifiers);

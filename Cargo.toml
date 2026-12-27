@@ -12,6 +12,13 @@ members = [
     "crates/rssvc",
     "crates/rstop",
     "crates/rsvm",
+    "crates/rsdf",
+    "crates/rsbox",
+    "crates/rscron",
+    "crates/rssens",
+    "crates/rsbench",
+    "crates/rshex",
+    "crates/rsjson",
 ]
 
 [workspace.package]

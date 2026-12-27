@@ -1,0 +1,17 @@
+[package]
+name = "rsdf"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Disk and mount viewer with live I/O rates"
+license.workspace = true
+repository = "https://github.com/awaiden/rs-suite"
+categories = ["command-line-utilities"]
+
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+rs-common.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
