@@ -40,3 +40,18 @@ fn termination_leaves_no_children() {
     // SAFETY: signal 0 only checks that the process exists.
     wait_for(|| (unsafe { libc::kill(grandchild, 0) } != 0).then_some(()));
 }
+
+#[test]
+fn a_command_that_wants_the_terminal_fails_instead_of_hanging() {
+    // The same stop signal the kernel sends a background group that reads the terminal.
+    let mut bench = Command::new(env!("CARGO_BIN_EXE_rsbench"))
+        .args(["--runs", "1", "kill -TTIN 0; true"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn rsbench");
+    wait_for(|| bench.try_wait().expect("try_wait"));
+    let output = bench.wait_with_output().expect("output");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("use the terminal"));
+}

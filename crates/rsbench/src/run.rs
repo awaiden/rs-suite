@@ -67,10 +67,20 @@ pub fn run_once(command: &str) -> io::Result<(Sample, ExitStatus)> {
     let mut status = 0;
     // SAFETY: rusage is plain integers, for which all-zero is valid.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    let mut wants_terminal = false;
     let waited = loop {
         // SAFETY: both pointers are valid for the duration of the call.
-        if unsafe { libc::wait4(pid, &mut status, 0, &mut usage) } == pid {
-            break Ok(());
+        if unsafe { libc::wait4(pid, &mut status, libc::WUNTRACED, &mut usage) } == pid {
+            if !libc::WIFSTOPPED(status) {
+                break Ok(());
+            }
+            // The command is in a background group, so reading the terminal (a password
+            // prompt) stops it for good.
+            if matches!(libc::WSTOPSIG(status), libc::SIGTTIN | libc::SIGTTOU) {
+                wants_terminal = true;
+                kill_group();
+            }
+            continue;
         }
         let err = io::Error::last_os_error();
         if err.kind() != io::ErrorKind::Interrupted {
@@ -80,6 +90,11 @@ pub fn run_once(command: &str) -> io::Result<(Sample, ExitStatus)> {
     let wall = start.elapsed().as_secs_f64();
     GROUP.store(0, SeqCst);
     waited?;
+    if wants_terminal {
+        return Err(io::Error::other(
+            "it tried to use the terminal (password prompt?); make it non-interactive",
+        ));
+    }
 
     let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
     let sample = Sample {

@@ -19,7 +19,8 @@ Read-only viewer of systemd timers and cron jobs: schedule, next run, last run, 
 
 - Cron keeps no history, so cron jobs have no last run or result (`-`).
 - systemd forgets a service's outcome on reboot: a timer that has a last run can still show `-` as result.
-- Other users' crontabs, and anacron's `/etc/anacrontab`.
+- Other users' crontabs.
+- Next and last runs of `/etc/anacrontab` jobs: they are listed, but anacron picks the time itself.
 - Next run of cron lines under `CRON_TZ` or with cronie's random `~` ranges (a warning says so). `RANDOM_DELAY` is not added.
 
 ## Build from Source

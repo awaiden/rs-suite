@@ -9,6 +9,27 @@ use rs_common::sanitize_control_chars;
 use crate::model::{Action, Container, Stats, parse_containers, parse_stats};
 
 const LOG_LINES: &str = "200";
+/// The line limit alone does not bound memory: one line can be any size.
+const LOG_BYTES: usize = 256 * 1024;
+
+/// Reads to the end, keeping the last `max` bytes.
+fn read_tail(reader: &mut impl Read, max: usize) -> std::io::Result<Vec<u8>> {
+    let mut tail = Vec::new();
+    let mut chunk = [0; 8192];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => tail.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+        if tail.len() > 2 * max {
+            tail.drain(..tail.len() - max);
+        }
+    }
+    tail.drain(..tail.len().saturating_sub(max));
+    Ok(tail)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Engine {
@@ -113,10 +134,9 @@ impl Engine {
             .stderr(writer)
             .spawn()
             .map_err(fail)?;
-        let mut bytes = Vec::new();
-        let read = reader.read_to_end(&mut bytes);
+        let bytes = read_tail(&mut reader, LOG_BYTES);
         let status = child.wait().map_err(fail)?;
-        read.map_err(fail)?;
+        let bytes = bytes.map_err(fail)?;
         let lines = String::from_utf8_lossy(&bytes)
             .lines()
             .map(sanitize_control_chars)
@@ -145,6 +165,15 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_tail_is_bounded() {
+        let input: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        for max in [10, 9000, 200_000] {
+            let tail = read_tail(&mut input.as_slice(), max).unwrap();
+            assert_eq!(tail, input[input.len().saturating_sub(max)..], "{max}");
+        }
+    }
 
     #[test]
     fn ids_cannot_become_flags() {

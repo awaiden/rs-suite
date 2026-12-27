@@ -19,7 +19,7 @@ Interactive JSON explorer with a foldable tree, search, jq paths, and a pretty-p
 
 ## Requirements
 
-- Linux or macOS. On macOS the TUI may fail to read the keyboard when the document comes from stdin; pass a file instead.
+- Linux or macOS.
 - Rust toolchain (edition 2024, MSRV 1.88) — only needed if building from source
 
 ## Build from Source

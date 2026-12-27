@@ -65,3 +65,4 @@ Summary
 - Commands run through `sh -c` with stdin, stdout and stderr connected to `/dev/null`. The shell's own startup (under a few milliseconds) is included in every measurement and is not subtracted.
 - CPU time and memory cover the shell and the descendants it waited for. Very small programs report the shell's or `rsbench`'s own footprint as their Max RSS.
 - A process that leaves the command's process group (for example with `setsid`) is not killed on interrupt.
+- A command that needs the terminal (a `sudo` password prompt) fails with an error: run it non-interactively.

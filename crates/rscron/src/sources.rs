@@ -9,7 +9,9 @@ use rs_common::sanitize_control_chars;
 
 use crate::cron::{Schedule, Zone};
 use crate::local::LocalZone;
-use crate::model::{Job, parse_crontab, parse_show, parse_timers, sort_jobs, timer_job};
+use crate::model::{
+    Job, parse_anacrontab, parse_crontab, parse_show, parse_timers, sort_jobs, timer_job,
+};
 
 /// Everything one scan found, plus what could not be read.
 #[derive(Debug, Clone, Default)]
@@ -32,6 +34,7 @@ pub fn collect() -> Snapshot {
         .map_or(0, |d| d.as_secs() as i64);
     user_crontab(now, &mut snapshot);
     cron_file(Path::new("/etc/crontab"), now, &mut snapshot);
+    anacrontab("/etc/anacrontab", &mut snapshot);
     match std::fs::read_dir("/etc/cron.d") {
         Ok(entries) => {
             let mut paths: Vec<_> = entries
@@ -147,6 +150,21 @@ fn user_crontab(now: i64, snapshot: &mut Snapshot) {
             }
         }
         Err(err) => snapshot.warnings.push(err),
+    }
+}
+
+fn anacrontab(source: &str, snapshot: &mut Snapshot) {
+    match std::fs::read(source) {
+        Ok(bytes) => {
+            let (jobs, bad) = parse_anacrontab(source, &String::from_utf8_lossy(&bytes));
+            snapshot.jobs.extend(jobs);
+            let bad = bad.into_iter();
+            snapshot
+                .warnings
+                .extend(bad.map(|line| format!("{source}:{line}: not an anacron line")));
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => snapshot.warnings.push(format!("{source}: {err}")),
     }
 }
 

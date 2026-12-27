@@ -274,9 +274,73 @@ pub fn parse_crontab(text: &str, system: bool) -> (Vec<CronLine>, Vec<usize>) {
     (jobs, bad)
 }
 
+/// `period delay job-id command` lines of an anacrontab, and the numbers of unreadable lines.
+/// Anacron picks the run time itself, so there is no next or last run to report.
+pub fn parse_anacrontab(source: &str, text: &str) -> (Vec<Job>, Vec<usize>) {
+    let mut jobs = Vec::new();
+    let mut bad = Vec::new();
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        let environment = line
+            .split_once('=')
+            .is_some_and(|(name, _)| !name.trim_end().contains(char::is_whitespace));
+        if line.is_empty() || line.starts_with('#') || environment {
+            continue;
+        }
+        let parsed = (|| {
+            let (period, rest) = word(line)?;
+            let (delay, rest) = word(rest)?;
+            let (name, command) = word(rest)?;
+            delay.parse::<u32>().ok()?;
+            let schedule = match period {
+                "@daily" | "@weekly" | "@monthly" | "@yearly" | "@annually" => period.to_string(),
+                "1" => "every day".to_string(),
+                days => format!(
+                    "every {} days",
+                    days.parse::<u32>().ok().filter(|&d| d > 0)?
+                ),
+            };
+            (!command.is_empty()).then(|| Job {
+                source: source.to_string(),
+                name: name.to_string(),
+                schedule,
+                command: command.to_string(),
+                ..Job::default()
+            })
+        })();
+        match parsed {
+            Some(job) => jobs.push(job),
+            None => bad.push(index + 1),
+        }
+    }
+    (jobs, bad)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn anacrontab_jobs() {
+        let text = "# c\nSHELL=/bin/sh\nSTART_HOURS_RANGE=3-22\n\
+                    1\t5\tcron.daily\t\tnice run-parts /etc/cron.daily\n\
+                    7 25 weekly x=1\n@monthly 45 cron.monthly run\nbroken 1\n";
+        let (jobs, bad) = parse_anacrontab("/etc/anacrontab", text);
+        let rows: Vec<_> = jobs
+            .iter()
+            .map(|j| (j.name.as_str(), j.schedule.as_str(), j.command.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("cron.daily", "every day", "nice run-parts /etc/cron.daily"),
+                ("weekly", "every 7 days", "x=1"),
+                ("cron.monthly", "@monthly", "run"),
+            ]
+        );
+        assert_eq!(bad, [7]);
+        assert!(jobs.iter().all(|j| j.next.is_none() && j.last.is_none()));
+    }
 
     const TIMERS: &str = r#"[
       {"next":1798371621994766,"left":1,"last":0,"passed":0,"unit":"a.timer","activates":"a.service"},
