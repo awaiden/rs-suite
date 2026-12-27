@@ -122,7 +122,7 @@ fn read_supplies(dir: &Path, out: &mut Snapshot) {
         let ratio = |unit: &str| {
             let full = number(&path, &format!("{unit}_full"))?;
             let design = number(&path, &format!("{unit}_full_design"))?;
-            (design > 0.0).then(|| full / design * 100.0)
+            (design > 0.0).then_some(full / design * 100.0)
         };
         out.supplies.push(Supply {
             name: name.clone(),
