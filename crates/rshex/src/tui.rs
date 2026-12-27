@@ -20,12 +20,6 @@ use crate::model::{
     CHUNK, MAX_OFFSET, Search, Step, WIDTH, parse_hex_pattern, parse_offset, printable, read_at,
 };
 
-// Without it, opening a FIFO or reading a terminal or /proc/kmsg would hang the viewer.
-#[cfg(any(target_os = "linux", target_os = "android"))]
-const O_NONBLOCK: i32 = 0o4000;
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-const O_NONBLOCK: i32 = 0x4;
-
 /// How far `G` reads to find the end of an input that reports no size.
 const END_PROBE_MAX: u64 = 64 << 20;
 
@@ -389,7 +383,7 @@ impl<R: Read + Seek> App<R> {
 pub fn open_viewable(path: &Path) -> io::Result<(File, Option<u64>)> {
     let mut file = OpenOptions::new()
         .read(true)
-        .custom_flags(O_NONBLOCK)
+        .custom_flags(libc::O_NONBLOCK)
         .open(path)?;
     let meta = file.metadata()?;
     if meta.is_dir() {

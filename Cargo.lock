@@ -1425,7 +1425,6 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "crossterm",
- "libc",
  "ratatui",
  "rs-common",
  "rustix",
@@ -1495,6 +1494,7 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "crossterm",
+ "libc",
  "ratatui",
  "rs-common",
  "serde_json",
@@ -1544,7 +1544,6 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "crossterm",
- "libc",
  "ratatui",
  "rs-common",
  "serde_json",
