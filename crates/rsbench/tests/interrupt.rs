@@ -1,0 +1,42 @@
+//! A signal to rsbench must take down everything the benchmarked command spawned.
+
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(value) = check() {
+            return value;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn termination_leaves_no_children() {
+    let file = std::env::temp_dir().join(format!("rsbench-test-{}", std::process::id()));
+    // `$!` is a grandchild that ignores SIGINT, as background jobs of `sh` do.
+    let script = format!("sleep 30 & echo $! > '{}'; wait", file.display());
+    let mut bench = Command::new(env!("CARGO_BIN_EXE_rsbench"))
+        .arg(script)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn rsbench");
+
+    let grandchild: libc::pid_t = wait_for(|| {
+        std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|s| s.strip_suffix('\n')?.parse().ok())
+    });
+    // SAFETY: signals the process spawned above.
+    unsafe { libc::kill(bench.id() as libc::pid_t, libc::SIGTERM) };
+    let status = wait_for(|| bench.try_wait().expect("try_wait"));
+    let _ = std::fs::remove_file(&file);
+
+    assert_eq!(status.code(), Some(128 + libc::SIGTERM));
+    // SAFETY: signal 0 only checks that the process exists.
+    wait_for(|| (unsafe { libc::kill(grandchild, 0) } != 0).then_some(()));
+}
