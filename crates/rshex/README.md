@@ -1,0 +1,3 @@
+# rshex
+
+Interactive hex viewer.

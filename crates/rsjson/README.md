@@ -1,0 +1,3 @@
+# rsjson
+
+Interactive JSON explorer.

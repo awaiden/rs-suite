@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `rsdf`: disk and mount viewer with live I/O rates.
+- `rsbox`: interactive Podman and Docker container manager.
+- `rscron`: viewer for systemd timers and cron jobs.
+- `rssens`: temperature, fan, voltage and battery monitor.
+- `rsbench`: command-line benchmarking tool.
+- `rshex`: interactive hex viewer.
+- `rsjson`: interactive JSON explorer.
+
 ### Changed
 
 - `install.sh` only bootstraps `rsvm` and passes its arguments to `rsvm install`. Its

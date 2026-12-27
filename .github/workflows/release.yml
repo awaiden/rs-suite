@@ -14,6 +14,13 @@ on:
       - "rslog-v*"
       - "rssvc-v*"
       - "rsvm-v*"
+      - "rsdf-v*"
+      - "rsbox-v*"
+      - "rscron-v*"
+      - "rssens-v*"
+      - "rsbench-v*"
+      - "rshex-v*"
+      - "rsjson-v*"
   # Dry run: builds and packages everything, publishes nothing.
   pull_request:
     paths: [".github/workflows/release.yml"]
@@ -41,7 +48,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          all="rsdu rsfind rsgrep rstop rsnet rssock rsfetch rslog rssvc rsvm"
+          all="rsdu rsfind rsgrep rstop rsnet rssock rsfetch rslog rssvc rsvm rsdf rsbox rscron rssens rsbench rshex rsjson"
           metadata="$(cargo metadata --no-deps --format-version 1)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tag="$GITHUB_REF_NAME"
@@ -83,7 +90,7 @@ jobs:
             {include: [
               $tools | split(" ")[] as $tool
               | (if $tool == "rsvm" then native("x86_64-unknown-linux-musl")
-                 elif $tool == "rsdu" or $tool == "rsfind" or $tool == "rsgrep" then native("x86_64-unknown-linux-gnu")
+                 elif $tool == "rsdu" or $tool == "rsfind" or $tool == "rsgrep" or $tool == "rsbench" or $tool == "rshex" or $tool == "rsjson" then native("x86_64-unknown-linux-gnu")
                  else cross end)[]
               | {tool: $tool} + .
             ]}')"

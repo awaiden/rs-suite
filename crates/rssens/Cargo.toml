@@ -1,0 +1,17 @@
+[package]
+name = "rssens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Temperature, fan, voltage and battery monitor"
+license.workspace = true
+repository = "https://github.com/awaiden/rs-suite"
+categories = ["command-line-utilities"]
+
+[dependencies]
+clap.workspace = true
+crossterm.workspace = true
+libc.workspace = true
+ratatui.workspace = true
+rs-common.workspace = true
+serde_json.workspace = true

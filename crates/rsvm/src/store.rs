@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 
 /// Tools managed by `rsvm`; a binary invoked under one of these names acts as a shim.
-pub const TOOLS: [&str; 9] = [
-    "rsdu", "rsfind", "rsgrep", "rstop", "rsnet", "rssock", "rsfetch", "rslog", "rssvc",
+pub const TOOLS: [&str; 16] = [
+    "rsdu", "rsfind", "rsgrep", "rstop", "rsnet", "rssock", "rsfetch", "rslog", "rssvc", "rsdf",
+    "rsbox", "rscron", "rssens", "rsbench", "rshex", "rsjson",
 ];
 
 /// Name of the per-project pin file.
