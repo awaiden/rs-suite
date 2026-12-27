@@ -10,7 +10,8 @@ use rs_common::sanitize_control_chars;
 use crate::cron::{Schedule, Zone};
 use crate::local::LocalZone;
 use crate::model::{
-    Job, parse_anacrontab, parse_crontab, parse_show, parse_timers, sort_jobs, timer_job,
+    Job, PROPERTIES, parse_anacrontab, parse_crontab, parse_show, parse_timers, sort_jobs,
+    timer_job,
 };
 
 /// Everything one scan found, plus what could not be read.
@@ -109,11 +110,8 @@ fn timers(scope: &str, jobs: &mut Vec<Job>) -> Result<(), String> {
         return Ok(());
     }
     // One `show` for all timers, then their services: blocks come back in argument order.
-    let mut args = vec![
-        "show",
-        "--property=Description,TimersCalendar,TimersMonotonic,Result,ActiveState,SubState,ExecStart,ExecMainStartTimestamp",
-        "--",
-    ];
+    let property = format!("--property={PROPERTIES}");
+    let mut args = vec!["show", property.as_str(), "--"];
     args.extend(rows.iter().map(|r| r.unit.as_str()));
     args.extend(
         rows.iter()

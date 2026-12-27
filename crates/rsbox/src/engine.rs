@@ -1,7 +1,10 @@
 //! Runs the `podman` / `docker` CLI directly, never through a shell.
 
-use std::io::Read;
-use std::process::{Command, Stdio};
+use std::io::{self, Read};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use clap::ValueEnum;
 use rs_common::sanitize_control_chars;
@@ -11,6 +14,68 @@ use crate::model::{Action, Container, Stats, parse_containers, parse_stats};
 const LOG_LINES: &str = "200";
 /// The line limit alone does not bound memory: one line can be any size.
 const LOG_BYTES: usize = 256 * 1024;
+
+/// How long `ps`, `stats` and `logs` may take. Actions are not limited: a `stop` can be slow.
+const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What `drain` read from `child`'s pipes, or `None` if that took longer than `limit`.
+/// Not joining the reader matters: rootless podman re-executes itself, and that process keeps
+/// the pipes open after the one we can kill is gone.
+fn drain_within<T: Send + 'static>(
+    child: &mut Child,
+    limit: Duration,
+    drain: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    // A send only fails after the timeout, when nobody wants the result.
+    thread::spawn(move || tx.send(drain()));
+    let drained = rx.recv_timeout(limit).ok();
+    if drained.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    drained
+}
+
+fn no_answer(limit: Duration) -> String {
+    format!("no answer in {} s", limit.as_secs())
+}
+
+/// Drops terminal escape sequences, which would otherwise show up as `[32m` litter.
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // CSI: parameters, then one final byte.
+            Some('[') => {
+                chars.by_ref().find(|c| ('@'..='~').contains(c));
+            }
+            // OSC (titles, links): ends at BEL or ESC \.
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\x07' {
+                        break;
+                    }
+                    if c == '\x1b' {
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            // Character set selection takes one more byte.
+            Some('(' | ')') => {
+                chars.next();
+            }
+            _ => {}
+        }
+    }
+    out
+}
 
 /// Reads to the end, keeping the last `max` bytes.
 fn read_tail(reader: &mut impl Read, max: usize) -> std::io::Result<Vec<u8>> {
@@ -90,42 +155,58 @@ impl Engine {
         }
     }
 
-    fn output(self, args: &[&str]) -> Result<String, String> {
+    fn output(self, args: &[&str], limit: Duration) -> Result<String, String> {
         let program = self.program();
-        let out = Command::new(program)
+        let fail = |e: io::Error| format!("cannot run {program}: {e}");
+        let (mut out, out_writer) = io::pipe().map_err(fail)?;
+        let (mut err, err_writer) = io::pipe().map_err(fail)?;
+        // The temporary Command is dropped here, closing our write ends so the reads can end.
+        let mut child = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("cannot run {program}: {e}"))?;
-        if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+            .stdout(out_writer)
+            .stderr(err_writer)
+            .spawn()
+            .map_err(fail)?;
+        let drain = move || {
+            let errors = thread::spawn(move || read_tail(&mut err, LOG_BYTES));
+            let mut bytes = Vec::new();
+            let read = out.read_to_end(&mut bytes).map(|_| bytes);
+            (read, errors.join())
+        };
+        let Some((bytes, errors)) = drain_within(&mut child, limit, drain) else {
+            return Err(format!("{program} {}: {}", args[0], no_answer(limit)));
+        };
+        let status = child.wait().map_err(fail)?;
+        if status.success() {
+            return Ok(String::from_utf8_lossy(&bytes.map_err(fail)?).into_owned());
         }
-        let stderr = String::from_utf8_lossy(&out.stderr);
+        let errors = errors.ok().and_then(Result::ok).unwrap_or_default();
         Err(format!(
             "{program} {}: {}",
             args[0],
-            sanitize_control_chars(stderr.trim())
+            sanitize_control_chars(String::from_utf8_lossy(&errors).trim())
         ))
     }
 
     /// All containers, running or not.
     pub fn list(self) -> Result<Vec<Container>, String> {
         let args = ["ps", "--all", "--no-trunc", "--format", self.format()];
-        parse_containers(&self.output(&args)?)
+        parse_containers(&self.output(&args, QUERY_TIMEOUT)?)
     }
 
     /// Usage of the running containers.
     pub fn stats(self) -> Result<Vec<Stats>, String> {
         let args = ["stats", "--no-stream", "--format", self.format()];
-        parse_stats(&self.output(&args)?)
+        parse_stats(&self.output(&args, QUERY_TIMEOUT)?)
     }
 
     /// The last log lines, stdout and stderr interleaved as written.
     pub fn logs(self, id: &str) -> Result<Vec<String>, String> {
         let program = self.program();
         let args = logs_args(id)?;
-        let fail = |e: std::io::Error| format!("cannot run {program}: {e}");
-        let (mut reader, writer) = std::io::pipe().map_err(fail)?;
+        let fail = |e: io::Error| format!("cannot run {program}: {e}");
+        let (mut reader, writer) = io::pipe().map_err(fail)?;
         // The temporary Command is dropped here, closing our write ends so the read can end.
         let mut child = Command::new(program)
             .args(args)
@@ -134,12 +215,15 @@ impl Engine {
             .stderr(writer)
             .spawn()
             .map_err(fail)?;
-        let bytes = read_tail(&mut reader, LOG_BYTES);
+        let drain = move || read_tail(&mut reader, LOG_BYTES);
+        let Some(bytes) = drain_within(&mut child, QUERY_TIMEOUT, drain) else {
+            return Err(format!("{program} logs: {}", no_answer(QUERY_TIMEOUT)));
+        };
         let status = child.wait().map_err(fail)?;
         let bytes = bytes.map_err(fail)?;
         let lines = String::from_utf8_lossy(&bytes)
             .lines()
-            .map(sanitize_control_chars)
+            .map(|line| sanitize_control_chars(&strip_ansi(line)))
             .collect::<Vec<_>>();
         if status.success() {
             Ok(lines)
@@ -149,7 +233,8 @@ impl Engine {
     }
 
     pub fn run(self, action: Action, id: &str) -> Result<(), String> {
-        self.output(&action_args(action, id)?).map(drop)
+        self.output(&action_args(action, id)?, Duration::MAX)
+            .map(drop)
     }
 
     /// The command `run` would execute, for confirmation and dry-run.
@@ -165,6 +250,27 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escape_sequences_are_stripped() {
+        let line = "\x1b[1;32mok\x1b[0m \x1b]8;;http://x\x1b\\link\x1b]8;;\x07 \x1b(Bend [1] \x1b[";
+        assert_eq!(strip_ansi(line), "ok link end [1] ");
+    }
+
+    #[test]
+    fn a_stuck_engine_is_given_up_on() {
+        // The background sleep stands for a re-executed podman that keeps the pipe open.
+        let (mut reader, writer) = io::pipe().unwrap();
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 5 & wait"])
+            .stdout(writer)
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        let drain = move || read_tail(&mut reader, 10);
+        assert!(drain_within(&mut child, Duration::from_millis(100), drain).is_none());
+        assert!(start.elapsed() < Duration::from_secs(4));
+    }
 
     #[test]
     fn log_tail_is_bounded() {

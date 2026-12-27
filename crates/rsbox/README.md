@@ -56,3 +56,5 @@ Options:
 - `?` / `F1`: Toggle help
 
 Theme and key rebinds come from the shared rs-suite `config.toml` (`[rsbox.keys]`).
+
+`ps`, `stats` and `logs` are given up after 10 s. Actions are not limited.

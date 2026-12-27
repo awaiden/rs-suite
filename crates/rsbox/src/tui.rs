@@ -119,6 +119,8 @@ impl AppState {
                     self.stats_error = Some(err);
                 }
             },
+            // Scrolled back: new lines would move the text being read.
+            Msg::Logs(id, _) if self.log_back > 0 && id == self.logs.0 => {}
             Msg::Logs(id, result) => {
                 self.logs = (id, result.unwrap_or_else(|err| vec![err]));
             }
@@ -419,7 +421,8 @@ fn draw_list(frame: &mut Frame, area: Rect, app: &AppState) {
 fn draw_logs(frame: &mut Frame, area: Rect, app: &mut AppState) {
     let selected = app.selected_container();
     let name = selected.map_or("none", |c| &c.name);
-    let block = block(app, format!(" Logs ({name}) "), app.logs_focused);
+    let paused = if app.log_back > 0 { " paused" } else { "" };
+    let block = block(app, format!(" Logs ({name}){paused} "), app.logs_focused);
     let inner = block.inner(area);
 
     let placeholder;
@@ -642,6 +645,10 @@ mod tests {
 
         app.logs_focused = true;
         press(&mut app, KeyCode::Home);
+        assert!(screen(&mut app).contains("line-000"));
+        // A refresh does not move the text while scrolled back.
+        let id = app.containers[0].id.clone();
+        app.apply(Msg::Logs(id, Ok(vec!["newer".into()])));
         assert!(screen(&mut app).contains("line-000"));
 
         press(&mut app, KeyCode::Char('d'));

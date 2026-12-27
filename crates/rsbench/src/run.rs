@@ -31,10 +31,10 @@ extern "C" fn on_signal(signal: libc::c_int) {
     kill_group();
 }
 
-/// Makes Ctrl-C, SIGTERM and SIGHUP kill the running command. Ignored signals stay ignored.
+/// Makes Ctrl-C, Ctrl-\\, SIGTERM and SIGHUP kill the running command. Ignored signals stay ignored.
 pub fn install_signal_handlers() {
     let handler = on_signal as *const () as libc::sighandler_t;
-    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+    for signal in [libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGHUP] {
         // SAFETY: the handler only touches atomics and calls kill.
         unsafe {
             if libc::signal(signal, handler) == libc::SIG_IGN {

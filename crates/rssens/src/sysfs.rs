@@ -104,7 +104,8 @@ fn read_hwmon(dir: &Path, out: &mut Vec<Reading>) {
                     label: text(path, &format!("{channel}_label")).unwrap_or(channel.clone()),
                     kind,
                     value: scaled("input").or_else(|| scaled("average")),
-                    high: limit("max"),
+                    // `fanN_max` is the fan's top speed, not a warning level.
+                    high: limit("max").filter(|_| kind != Kind::Fan),
                     crit: limit("crit"),
                     min: None,
                     max: None,
@@ -237,6 +238,7 @@ mod tests {
             ("class/hwmon/hwmon0/temp2_max", "65261850\n"),
             ("class/hwmon/hwmon0/temp10_input", "-5000\n"),
             ("class/hwmon/hwmon0/fan1_input", "3100\n"),
+            ("class/hwmon/hwmon0/fan1_max", "3100\n"),
             ("class/hwmon/hwmon0/in0_input", "11751\n"),
             ("class/hwmon/hwmon0/in0_max", "0\n"),
             ("class/hwmon/hwmon0/curr1_input", "1500\n"),
@@ -266,7 +268,8 @@ mod tests {
         let broken = find(&s, "nvme", "temp2");
         assert_eq!((broken.value, broken.high), (None, None));
         assert_eq!(find(&s, "nvme", "temp10").value, Some(-5.0));
-        assert_eq!(find(&s, "nvme", "fan1").value, Some(3100.0));
+        let fan = find(&s, "nvme", "fan1");
+        assert_eq!((fan.value, fan.level()), (Some(3100.0), Level::Normal));
         let rail = find(&s, "nvme", "in0");
         assert_eq!((rail.value, rail.high), (Some(11.751), None));
         assert_eq!(find(&s, "nvme", "curr1").value, Some(1.5));

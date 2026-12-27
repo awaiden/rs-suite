@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::io::{self, BufWriter, ErrorKind, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -49,18 +50,18 @@ fn run(args: Args) -> Result<(), String> {
 }
 
 fn read(file: Option<PathBuf>) -> io::Result<Vec<u8>> {
-    match file {
-        Some(file) => std::fs::read(file),
-        None => {
-            let mut bytes = Vec::new();
-            // One byte past the parser's limit is enough for it to refuse the document.
-            io::stdin()
-                .lock()
-                .take(u64::from(u32::MAX) + 1)
-                .read_to_end(&mut bytes)?;
-            Ok(bytes)
-        }
-    }
+    let input: Box<dyn Read> = match file {
+        Some(file) => Box::new(File::open(file)?),
+        None => Box::new(io::stdin().lock()),
+    };
+    // One byte past the parser's limit is enough for it to refuse the document.
+    read_capped(input, u64::from(u32::MAX) + 1)
+}
+
+fn read_capped(input: impl Read, max: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    input.take(max).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// A reader that went away (`| head`) is not an error.
@@ -68,5 +69,15 @@ fn written(result: io::Result<()>) -> Result<(), String> {
     match result {
         Err(err) if err.kind() != ErrorKind::BrokenPipe => Err(err.to_string()),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endless_input_stops_at_the_cap() {
+        assert_eq!(read_capped(io::repeat(b' '), 1000).unwrap().len(), 1000);
     }
 }

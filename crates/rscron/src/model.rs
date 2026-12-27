@@ -107,21 +107,44 @@ pub fn parse_timers(json: &str) -> Result<Vec<TimerRow>, String> {
 /// Properties of one unit from `systemctl show`; a property may repeat.
 pub type Props = HashMap<String, Vec<String>>;
 
+/// The properties asked of `systemctl show`.
+pub const PROPERTIES: &str = "Id,Description,TimersCalendar,TimersMonotonic,Result,ActiveState,\
+                              SubState,ExecStart,ExecMainStartTimestamp";
+
 /// Splits `systemctl show a b c` output into one property map per unit, in argument order.
 pub fn parse_show(text: &str) -> Vec<Props> {
-    text.split("\n\n")
-        .filter(|block| !block.trim().is_empty())
-        .map(|block| {
-            let mut props = Props::new();
-            for (key, value) in block.lines().filter_map(|line| line.split_once('=')) {
+    let mut blocks: Vec<Props> = Vec::new();
+    let mut last = "";
+    let mut blank = true;
+    for line in text.lines() {
+        let property = line
+            .split_once('=')
+            .filter(|(key, _)| PROPERTIES.split(',').any(|p| p == *key));
+        if let Some((key, value)) = property {
+            if blank {
+                blocks.push(Props::new());
+            }
+            if let Some(props) = blocks.last_mut() {
                 props
                     .entry(key.to_string())
                     .or_default()
                     .push(value.to_string());
             }
-            props
-        })
-        .collect()
+            last = key;
+            blank = false;
+        } else if line.is_empty() {
+            blank = true;
+        } else if let Some(value) = blocks
+            .last_mut()
+            .and_then(|props| props.get_mut(last)?.last_mut())
+        {
+            // Values are printed unescaped, so a script argument can span lines.
+            value.push(' ');
+            value.push_str(line);
+            blank = false;
+        }
+    }
+    blocks
 }
 
 fn first<'a>(props: &'a Props, key: &str) -> &'a str {
@@ -155,7 +178,11 @@ pub fn timer_schedule(props: &Props) -> String {
 /// The `ExecStart=` command lines of a service.
 pub fn service_command(props: &Props) -> String {
     all(props, "ExecStart")
-        .filter_map(|v| part(v, "argv[]="))
+        .filter_map(|v| {
+            // The command may itself contain ` ; `, so cut at the field that follows it.
+            let rest = v.split_once("argv[]=")?.1;
+            Some(rest.rsplit_once(" ; ignore_errors=").map_or(rest, |r| r.0))
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -378,6 +405,18 @@ ExecStart={ path=/bin/b ; argv[]=/bin/b ; ignore_errors=no ; pid=0 }\n";
         assert_eq!(job.result, None);
         assert_eq!(job.unit.as_deref(), Some("a.service"));
         assert_eq!(job.description.as_deref(), Some("Daily thing"));
+    }
+
+    #[test]
+    fn commands_with_separators_and_blank_lines_stay_whole() {
+        let blocks = parse_show(
+            "Id=a.service\n\
+ExecStart={ path=/bin/sh ; argv[]=/bin/sh -c a ; b\n\nc ; ignore_errors=no ; pid=0 }\n\
+Result=success\n\nId=b.service\n",
+        );
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(service_command(&blocks[0]), "/bin/sh -c a ; b c");
+        assert_eq!(first(&blocks[0], "Result"), "success");
     }
 
     #[test]

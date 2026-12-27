@@ -8,7 +8,7 @@ Command-line benchmarking tool: run one or more commands repeatedly and compare 
 - **Statistics**: mean, standard deviation, min and max wall-clock time, mean user and system CPU time, and peak resident set size (`wait4` / `ru_maxrss`).
 - **Comparison**: with several commands, reports how many times faster the fastest one is.
 - **Failures**: a command that exits unsuccessfully aborts the benchmark unless `--ignore-failure` is given.
-- **Safe interrupts**: Ctrl-C, `SIGTERM` and `SIGHUP` kill the running command and everything in its process group.
+- **Safe interrupts**: Ctrl-C, Ctrl-\, `SIGTERM` and `SIGHUP` kill the running command and everything in its process group.
 - **JSON output**: `--json` (times in seconds, memory in KiB), with `--no-color` support and control-character sanitization.
 
 ## Requirements
